@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "kind": "goals",
+  "collections": [
+    {
+      "name": "Sentieri e vette",
+      "season": "2027",
+      "icon": "peak",
+      "description": "Un sentiero alla volta, dalla collina alla montagna.",
+      "achievements": [
+        {
+          "title": "Il primo passo",
+          "criterion": "Completa un percorso segnalato.",
+          "rarity": "bronze",
+          "icon": "compass"
+        },
+        {
+          "title": "Tre orizzonti",
+          "criterion": "Raggiungi tre punti panoramici diversi.",
+          "rarity": "silver",
+          "icon": "peak",
+          "type": "count",
+          "target": 3
+        },
+        {
+          "title": "Alba in rifugio",
+          "criterion": "Guarda il sorgere del sole da un rifugio.",
+          "rarity": "gold",
+          "icon": "star",
+          "hidden": true,
+          "required_for_platinum": false
+        },
+        {
+          "title": "Cima dopo cima",
+          "criterion": "Completa i trofei obbligatori di Sentieri e vette.",
+          "rarity": "platinum",
+          "icon": "cup"
+        }
+      ]
+    },
+    {
+      "name": "Note dal vivo",
+      "icon": "music",
+      "description": "Piccoli palchi e nuove canzoni.",
+      "achievements": [
+        {
+          "title": "Prima fila",
+          "criterion": "Assisti a un concerto di un artista locale.",
+          "rarity": "bronze",
+          "icon": "music"
+        },
+        {
+          "title": "A microfono aperto",
+          "criterion": "Esibisciti durante una serata open mic.",
+          "rarity": "gold",
+          "icon": "bolt"
+        },
+        {
+          "title": "Bis!",
+          "criterion": "Completa i trofei obbligatori di Note dal vivo.",
+          "rarity": "platinum",
+          "icon": "cup"
+        }
+      ]
+    },
+    {
+      "name": "Rotte nuove",
+      "icon": "compass",
+      "season": "2027",
+      "achievements": [
+        {
+          "title": "Fuori mappa",
+          "criterion": "Visita cinque borghi per la prima volta.",
+          "rarity": "silver",
+          "type": "count",
+          "target": 5,
+          "icon": "compass"
+        }
+      ]
+    }
+  ]
+}

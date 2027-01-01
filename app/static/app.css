@@ -127,3 +127,4 @@ button,.button{font-size:14px;padding:10px 12px}
 }
 @media(max-width:370px){.rarities a{padding:10px}.medal{width:36px}.heading{flex-wrap:wrap}.hero{padding:18px}nav a{font-size:10px}}
 .meter b{white-space:nowrap;flex:none}.meter progress{min-width:0}@media(min-width:981px){.hero{background-size:cover}}
+#portability h3{margin-top:24px}#portability p{margin:8px 0 12px}

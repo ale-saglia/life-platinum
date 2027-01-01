@@ -29,12 +29,20 @@
 <label>Nome utente<input name="login" required minlength="3" maxlength="100" autocomplete="off"></label>
 <label>Password iniziale<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
 <button>Crea account privato</button></form></details>{% endif %}
-<details class="card"><summary>Esporta o importa</summary>
-<p>Il file include anche i trofei segreti. Conservalo in un luogo sicuro.</p>
-<a href="/api/v1/export" download>Scarica JSON</a>
+<details class="card" id="portability"><summary>Esporta o importa</summary>
+<p>Entrambi i file contengono anche i trofei segreti. Conservali in un luogo sicuro.</p>
+<h3>Solo obiettivi</h3>
+<p>Le collezioni attive vengono copiate senza progressi, note o diario. Ogni importazione aggiunge nuove collezioni.</p>
+<a href="/api/v1/export/goals" download>Scarica obiettivi JSON</a>
+<form data-api="/import/goals" data-confirm="Aggiungere le collezioni del file? Eventuali copie precedenti resteranno separate." data-next="/collections">
+<label>File degli obiettivi<input type="file" name="backup" accept=".json" required></label>
+<button>Importa obiettivi</button></form>
+<h3>Backup completo</h3>
+<p>Include preferenze, progressi, diario e archivio. Il ripristino richiede una bacheca vuota.</p>
+<a href="/api/v1/export" download>Scarica backup JSON</a>
 <form data-api="/import" data-confirm="Ripristinare profilo e bacheca dal file selezionato?" data-next="/">
-<label>Importa in una bacheca vuota<input type="file" name="backup" accept=".json" required></label>
-<button>Importa JSON</button></form></details>
+<label>File di backup<input type="file" name="backup" accept=".json" required></label>
+<button>Ripristina backup</button></form></details>
 <details class="card"><summary>Elimina account</summary>
 <p>L’eliminazione è permanente. Se sei l’unico amministratore, perderai la possibilità di creare altri utenti dall’interfaccia.</p>
 <form data-api="/me" data-method="DELETE" data-confirm="Eliminare definitivamente account e tutti i suoi dati?" data-next="/login">

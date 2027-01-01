@@ -49,3 +49,11 @@ curl -fsS -H "Authorization: Bearer $LIFE_TOKEN" "$api/achievements/ID_TROFEO/pr
 L'export JSON v1 contiene `profile` (preferenze), `collections`, `achievements` e `history`, inclusi segreti, note e archivio. Sono esclusi credenziali, login, ruoli e identità del proprietario. L'import accetta solo una bacheca vuota. Tutti gli ID e i riferimenti vengono rimappati, il proprietario è l'account corrente. In caso di errore l'intera transazione viene annullata. Dopo il trasferimento usa nuove chiavi per eventi nuovi. Il file è un archivio personale, senza attestazione di autenticità storica. Importa solo copie fidate.
 
 Limiti HTTP di 128 KiB per richiesta ordinaria e 16 MiB per import. Per archivi più grandi usa un [backup completo](operazioni.md).
+
+### Obiettivi senza risultati
+
+In **Profilo → Esporta o importa** scegli *Solo obiettivi* per trasferire le definizioni tra bacheche oppure *Backup completo* per ripristinare tutti i dati personali. I due formati hanno schemi distinti. Entrambi richiedono una sessione interattiva e includono gli eventuali segreti in chiaro.
+
+- `GET /export/goals` scarica [il formato degli obiettivi](../examples/goals.json). La radice contiene `version: 1`, `kind: "goals"` e `collections`. Ogni collezione contiene un array `achievements`. Sono esclusi elementi archiviati, ID, preferenze, progressi ed eventi.
+- `POST /import/goals` accetta lo stesso schema e aggiunge collezioni nuove, anche in presenza di altre collezioni omonime. Lo stato iniziale è bloccato. Importare di nuovo crea altre copie. La risposta 201 contiene le statistiche aggiornate. Campi estranei come `owner_id`, risultati già ottenuti o più platini nella stessa collezione invalidano l'intero file.
+- `GET /export` e `POST /import` usano [il formato completo](../examples/backup.json). Per provare il ripristino senza usare un account reale, esegui `make demo`. I dati di esempio vengono caricati solo al primo avvio nel database demo.

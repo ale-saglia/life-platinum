@@ -6,7 +6,7 @@ from app import schemas as s
 from app.auth import Current, Web
 from app.domain import trophy
 from app.models import Achievement, Collection
-from app.portability import Backup, export_data, restore
+from app.portability import Backup, Goals, export_data, export_goals, import_goals, restore
 
 router = APIRouter(prefix="/api/v1", tags=["Bacheca"])
 
@@ -96,3 +96,16 @@ def export(b: Web, response: Response) -> Backup:
 @router.post("/import")
 def load(b: Web, data: Backup) -> s.Stats:
     return restore(b, data)
+
+
+@router.get("/export/goals")
+def goals(b: Web, response: Response) -> Goals:
+    """Collezioni attive e obiettivi, anche segreti, senza dati di avanzamento."""
+    response.headers["Content-Disposition"] = 'attachment; filename="life-platinum-goals.json"'
+    return export_goals(b)
+
+
+@router.post("/import/goals", status_code=201)
+def add_goals(b: Web, data: Goals) -> s.Stats:
+    """Aggiunge nuove collezioni senza modificare quelle esistenti."""
+    return import_goals(b, data)

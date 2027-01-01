@@ -45,7 +45,11 @@ class Guard:
             await send(message)
 
         if scope["method"] in {"POST", "PUT", "PATCH", "DELETE"}:
-            limit = 16 * 1024 * 1024 if scope["path"] == "/api/v1/import" else 128 * 1024
+            limit = (
+                16 * 1024 * 1024
+                if scope["path"] in {"/api/v1/import", "/api/v1/import/goals"}
+                else 128 * 1024
+            )
             body = bytearray()
             while True:
                 msg = await receive()

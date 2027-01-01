@@ -86,8 +86,7 @@ class CollectionPatch(Input):
     archived: bool | None = None
 
 
-class Trophy(Input):
-    collection_id: Name
+class Goal(Input):
     title: Name
     description: Text = ""
     criterion: Annotated[str, Field(min_length=1, max_length=500)]
@@ -107,6 +106,10 @@ class Trophy(Input):
         if self.type == "manual" and self.target is not None:
             raise ValueError("I trofei manuali non hanno un obiettivo numerico")
         return self
+
+
+class Trophy(Goal):
+    collection_id: Name
 
 
 class TrophyPatch(Input):

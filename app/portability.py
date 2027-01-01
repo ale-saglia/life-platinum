@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime
 from typing import Literal
 
-from pydantic import AwareDatetime, Field, HttpUrl
+from pydantic import AwareDatetime, Field, HttpUrl, model_validator
 
 from app import schemas as s
 from app.domain import Board, fields, require, stamp
@@ -101,3 +101,47 @@ def restore(b: Board, data: Backup):
     trophies = insert(Achievement, data.achievements, "collection_id", groups)
     insert(Event, data.history, "achievement_id", trophies)
     return b.stats()
+
+
+class GoalCollection(s.CollectionData):
+    achievements: list[s.Goal]
+
+    @model_validator(mode="after")
+    def unique_platinum(self):
+        if sum(item.rarity == "platinum" for item in self.achievements) > 1:
+            raise ValueError("È ammesso un solo platino per collezione")
+        return self
+
+
+class Goals(s.Input):
+    version: Literal[1]
+    kind: Literal["goals"]
+    collections: list[GoalCollection]
+
+
+def export_goals(board: Board) -> Goals:
+    active = board.query(Collection).where(Collection.archived_at.is_(None))
+    groups = {
+        group.id: GoalCollection(**fields(group, s.CollectionData), achievements=[])
+        for group in board.db.scalars(active.order_by(Collection.created_at, Collection.id))
+    }
+    for item in board.db.scalars(board.active().order_by(Achievement.created_at, Achievement.id)):
+        if item.collection_id in groups:
+            groups[item.collection_id].achievements.append(s.Goal(**fields(item, s.Goal)))
+    return Goals(version=1, kind="goals", collections=list(groups.values()))
+
+
+def import_goals(board: Board, data: Goals):
+    # Every collection is new and every trophy starts locked. No foreign IDs are accepted.
+    for group in data.collections:
+        group_id = uid()
+        board.db.add(
+            Collection(id=group_id, owner_id=board.owner, **fields(group, s.CollectionData))
+        )
+        board.db.flush()
+        board.db.add_all(
+            Achievement(owner_id=board.owner, collection_id=group_id, **goal.model_dump())
+            for goal in group.achievements
+        )
+    board.db.flush()
+    return board.stats()
