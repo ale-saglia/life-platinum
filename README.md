@@ -34,6 +34,19 @@ docker compose ps
 
 In **Profilo**, administrators can create accounts. Each user can change their password, manage sessions and tokens, export data or delete their account. Changing a password revokes all local sessions and personal tokens. Deleting the only administrator disables account creation and does not reopen setup.
 
+## Import and export JSON
+
+Open **Profilo → Esporta o importa**. Choose the file type that matches your goal.
+
+| File | Export includes | Import behavior |
+| --- | --- | --- |
+| [Goals only](examples/goals.json) · **Solo obiettivi** | Active collections, seasons, unlock criteria, targets and trophy settings | Adds fresh collections with all trophies locked. Existing collections and profile settings stay intact. Importing twice creates two copies. |
+| [Full backup](examples/backup.json) · **Backup completo** | Profile preferences, all collections and trophies, archives, progress, notes, evidence and journal | Restores into an empty board and replaces profile preferences. Your login, permissions and credentials stay intact. |
+
+Both files contain secret trophy details. Keep personal exports private. The examples on GitHub use fictional data. To try the examples, download the **raw** JSON file, pick the matching form and confirm the import. Use a separate test account for the full backup.
+
+Both formats use version 1. The server validates the entire file before committing changes and creates new IDs for the signed-in user. The limit is 16 MiB per import. For a full instance, use the [database backup procedure](docs/operazioni.md).
+
 ## Local development
 
 ### Preview without Docker
@@ -48,6 +61,16 @@ Open [127.0.0.1:8001](http://127.0.0.1:8001). On first use, copy the code from `
 
 The preview uses its own SQLite database in `.preview/life.db`. It keeps your data between runs and leaves the Compose instance on port 8000 untouched. The preview binds to loopback, disables MCP and ignores the deployment database and setup key. Both preview files are excluded from Git. Use `make preview PREVIEW_PORT=8100` to change the port.
 
+### Try the demo
+
+Run `make demo` instead of `make preview` to explore a populated board at [127.0.0.1:8001](http://127.0.0.1:8001). Sign in as `demo` using the generated password in `.preview/demo-password`. The first run imports [examples/backup.json](examples/backup.json) into `.preview/demo.db`. Later runs keep your changes. The example contains three collections, eight trophies, a hidden bonus, a platinum unlock and a correction. The production image never loads these fixtures.
+
+### Dev Container
+
+With Docker running, open the repository in VS Code with the **Dev Containers** extension and select **Dev Containers: Reopen in Container**. The first build installs Python 3.13, uv, Git and GNU Make. The non-root `vscode` user runs `make setup` automatically. The virtual environment lives under `/home/vscode/.venv` so it stays separate from the host's Python environment.
+
+Run `make check`, then `make demo` or `make preview` in the container terminal. Open [127.0.0.1:8001](http://127.0.0.1:8001) through the forwarded port. Keep port 8001 free on the host. Preview databases and keys live in the mounted workspace and survive container rebuilds. Run Docker Compose commands on the host. The development container has no Docker socket.
+
 ### Commands
 
 | Command | Purpose |
@@ -55,6 +78,7 @@ The preview uses its own SQLite database in `.preview/life.db`. It keeps your da
 | `make help` | List available targets |
 | `make setup` | Install Python 3.13 and the locked development dependencies |
 | `make preview` or `make dev` | Start the isolated preview |
+| `make demo` | Start the isolated demo with sample data |
 | `make test` | Run pytest on temporary SQLite |
 | `make test ARGS="-k mcp"` | Run only the MCP tests |
 | `make test-postgres` | Run pytest against a dedicated PostgreSQL database |

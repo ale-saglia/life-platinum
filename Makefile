@@ -3,7 +3,7 @@ PREVIEW_PORT ?= 8001
 export PREVIEW_PORT
 RUN := uv run --locked
 
-.PHONY: help setup preview dev test test-postgres lint format check up down logs status
+.PHONY: help setup preview dev demo test test-postgres lint format check up down logs status
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  make %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -12,19 +12,10 @@ setup: ## Install Python and development dependencies from uv.lock
 	uv sync --locked
 
 preview: setup ## Start an isolated local preview with Python auto-reload
-	@set -eu; umask 077; \
-	mkdir -p .preview; \
-	if [ ! -s .preview/setup-key ]; then \
-		$(RUN) python -c 'import secrets; print(secrets.token_hex(32))' > .preview/setup-key; \
-	fi; \
-	export PUBLIC_URL="http://127.0.0.1:$$PREVIEW_PORT"; \
-	export DATABASE_URL=sqlite:///.preview/life.db; \
-	export SETUP_KEY="$$(cat .preview/setup-key)"; \
-	export MCP_ENABLED=false OAUTH_ISSUER='' OAUTH_JWKS_URL='' OAUTH_SUBJECTS='{}'; \
-	$(RUN) alembic upgrade head; \
-	echo "Preview at $$PUBLIC_URL • First-run key in .preview/setup-key • Ctrl+C to stop"; \
-	exec $(RUN) uvicorn app.main:app --host 127.0.0.1 --port "$$PREVIEW_PORT" \
-		--reload --reload-dir app --no-access-log --no-proxy-headers
+	$(RUN) python -m scripts.preview --port "$$PREVIEW_PORT"
+
+demo: setup ## Start a separate preview seeded with examples/backup.json on first use
+	$(RUN) python -m scripts.preview --demo --port "$$PREVIEW_PORT"
 
 dev: preview ## Alias for preview
 
