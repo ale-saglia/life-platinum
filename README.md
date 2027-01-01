@@ -1,14 +1,21 @@
 # Life Platinum
 
-Una bacheca privata per collezionare esperienze reali. Scegli un traguardo, decidi come riconoscerlo e conserva la data in cui lo hai raggiunto. Puoi usarla dal telefono, via REST o con un client MCP autorizzato.
+Life Platinum is a private, self-hosted trophy board for real-life achievements. Pick an experience, decide what counts as completing it, and record the day it happened. Use the mobile web app, the REST API or an authorized MCP client.
 
-![Bacheca Life Platinum con dati di esempio](docs/dashboard.png)
+![Life Platinum dashboard with sample achievements and collection progress](docs/dashboard.png)
 
-**MVP self-hosted** · Python 3.13 · FastAPI · Jinja2 · SQLAlchemy · SQLite o PostgreSQL · SDK Python MCP 2 · Docker Compose
+## How it works
 
-## Primo avvio
+Create a collection such as *Mountain trails*. Add a bronze trophy for your first sunrise hike, a silver trophy for completing three routes and a platinum trophy for finishing the collection. Confirm the sunrise hike yourself. The app unlocks the silver trophy when your count reaches three and awards platinum once all required trophies are complete.
 
-Servono Git, Docker con Compose e un generatore di segreti. Su macOS o Linux, per un **nuovo checkout** con OpenSSL:
+- Group collections into optional seasons. Bonus trophies stay outside the platinum requirements.
+- Keep a trophy secret until you unlock it. Add notes, links and dates to your journal, and correct mistakes with a recorded reason.
+- Keep each account private. Export your board as JSON or restore it into an empty account.
+- Run one application container with a persistent SQLite volume. PostgreSQL is optional. No cloud account, AI model or external identity provider is required for the web app.
+
+## Quick start with Docker Compose
+
+Use Git, Docker with Compose, and OpenSSL. Run these commands in a **fresh checkout** on macOS or Linux.
 
 ```sh
 git clone https://github.com/ale-saglia/life-platinum.git
@@ -20,55 +27,83 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-1. Apri [localhost:8000](http://localhost:8000) nello stesso computer. Usa esattamente il nome configurato in `PUBLIC_URL`.
-2. Copia il valore generato di `SETUP_KEY` dal file locale `.env` nel modulo. Scegli nome utente e password di almeno 12 caratteri. Il codice serve una sola volta e non viene scritto nei log.
-3. Rimuovi la riga con il codice da `.env` dopo la configurazione ed esegui `docker compose up -d`. Il volume conserva i dati. La registrazione pubblica rimane chiusa.
-4. Crea una collezione, per esempio *Sentieri e vette*. Aggiungi un trofeo a conteggio con obiettivo 3, uno manuale e un platino. Registra le uscite effettive e conferma il trofeo manuale. Al completamento dei requisiti comparirà anche il platino nel diario.
+1. Open [localhost:8000](http://localhost:8000) on the same machine. The address must match `PUBLIC_URL` exactly.
+2. Copy the generated `SETUP_KEY` value from your private `.env` file into the setup form. Create the first administrator account with a password of at least 12 characters.
+3. Remove the key from `.env` and run `docker compose up -d` again. Your data stays in the volume. Public registration remains closed.
+4. Open **Collezioni** to create your first collection. A fresh board is empty. The screenshot above uses test data.
 
-La prima schermata parte vuota. I dati della schermata sopra provengono da un ambiente di prova. In **Profilo** puoi creare altri account se sei amministratore, cambiare password, gestire sessioni e token, esportare i dati o cancellare l'account. Il cambio password revoca sessioni e token personali. La cancellazione dell'unico amministratore lascia l'istanza senza gestione utenti e non riapre il setup.
+In **Profilo**, administrators can create accounts. Each user can change their password, manage sessions and tokens, export data or delete their account. Changing a password revokes all local sessions and personal tokens. Deleting the only administrator disables account creation and does not reopen setup.
 
-## Uso sul telefono
+## Local development
 
-Per un dispositivo diverso dal server usa un nome DNS raggiungibile, un certificato HTTPS valido e il [reverse proxy](docs/operazioni.md). In Safari su iPhone usa Condividi → Aggiungi alla schermata Home. Su Android usa il comando di installazione del browser. JavaScript serve per salvare le modifiche. Senza connessione si apre solo una pagina neutra. L'app non sincronizza dati offline.
+### Preview without Docker
 
-## Configurazione
+From the repository root, use GNU Make and [uv](https://docs.astral.sh/uv/).
 
-| Variabile | Valore iniziale e significato |
+```sh
+make preview
+```
+
+Open [127.0.0.1:8001](http://127.0.0.1:8001). On first use, copy the code from `.preview/setup-key` into the setup form. The command installs the locked dependencies, applies migrations and starts Uvicorn with Python auto-reload. Refresh the browser to see template and CSS edits. Press **Ctrl+C** to stop.
+
+The preview uses its own SQLite database in `.preview/life.db`. It keeps your data between runs and leaves the Compose instance on port 8000 untouched. The preview binds to loopback, disables MCP and ignores the deployment database and setup key. Both preview files are excluded from Git. Use `make preview PREVIEW_PORT=8100` to change the port.
+
+### Commands
+
+| Command | Purpose |
 | --- | --- |
-| `PUBLIC_URL` | `http://localhost:8000`. Origine esatta, senza percorso. HTTPS obbligatorio fuori da localhost |
-| `PORT` | `8000`. Porta host su 127.0.0.1. Aggiorna anche l'origine se usi un'altra porta locale |
-| `SETUP_KEY` | Vuota. Genera un segreto casuale prima della prima apertura |
-| `DATABASE_URL` | `sqlite:////data/life.db` in Docker. Accetta anche `postgresql://…` |
-| `MCP_ENABLED` | `false`. Imposta `true` per attivare `/mcp`, sempre autenticato |
-| `OAUTH_ISSUER`, `OAUTH_JWKS_URL`, `OAUTH_SUBJECTS` | Facoltative, solo per il [connettore remoto](docs/mcp.md) |
+| `make help` | List available targets |
+| `make setup` | Install Python 3.13 and the locked development dependencies |
+| `make preview` or `make dev` | Start the isolated preview |
+| `make test` | Run pytest on temporary SQLite |
+| `make test ARGS="-k mcp"` | Run only the MCP tests |
+| `make test-postgres` | Run pytest against a dedicated PostgreSQL database |
+| `make lint` | Check lint rules and formatting with Ruff |
+| `make format` | Apply Ruff formatting |
+| `make check` | Run lint, formatting checks and SQLite tests |
+| `make up` | Build and start Compose using the deployment configuration |
+| `make status` / `make logs` | Check service health or follow application logs |
+| `make down` | Stop Compose and keep the data volumes |
 
-Il servizio gira come UID 10001. La configurazione predefinita usa un solo container e un volume Docker locale. Nessun servizio AI, analytics, font remoto o provider di identità richiesto. Le richieste al server non generano chiamate a un modello. Quando colleghi un client esterno, i risultati degli strumenti sono visibili a quel client.
+For PostgreSQL tests, export `TEST_DATABASE_URL` pointing to an **empty, disposable PostgreSQL database**. The suite applies migrations and clears tables between tests. Never use a live database. CI runs `make check` and `make test-postgres` on every push and pull request.
 
-## Documentazione
+## Configuration
 
-- [Operazioni](docs/operazioni.md) · upgrade, backup e ripristino, PostgreSQL, VPS e TLS.
-- [API e dati](docs/api.md) · autenticazione, esempi curl, filtri, correzioni, importazione. [OpenAPI locale](http://localhost:8000/openapi.json).
-- [MCP e OAuth](docs/mcp.md) · Codex, strumenti, configurazione e verifica ChatGPT.
-- [Architettura e verifiche](docs/progetto.md) · modello, regole, limiti e procedura di test.
-- [Istruzioni per gli agenti](AGENT.md).
+| Variable | Default and behavior |
+| --- | --- |
+| `PUBLIC_URL` | `http://localhost:8000`. Exact origin without a path. HTTPS is required outside loopback |
+| `PORT` | `8000` on 127.0.0.1. Update the local origin as well if you change the host port |
+| `SETUP_KEY` | Empty. Generate a random secret before the first sign-in |
+| `DATABASE_URL` | `sqlite:////data/life.db` in Docker. Also accepts `postgresql://…` |
+| `MCP_ENABLED` | `false`. Set to `true` to enable authenticated Streamable HTTP at `/mcp` |
+| `OAUTH_ISSUER`, `OAUTH_JWKS_URL`, `OAUTH_SUBJECTS` | Optional settings for a [remote MCP connection](docs/mcp.md) |
 
-## Sviluppo locale
+The container runs as UID 10001. Keep the database on persistent local storage. Before upgrades, follow the [backup and restore guide](docs/operazioni.md).
 
-```sh
-uv sync --locked
-uv run alembic upgrade head
-export SETUP_KEY="$(openssl rand -hex 32)"
-uv run uvicorn app.main:app --no-access-log --port 8000
-```
+### Mobile and language support
 
-Senza Compose il database predefinito è `life.db` nella directory corrente. Le variabili vanno esportate nella shell. Per il setup consulta il valore nella tua shell privata prima di avviare il server. Evita di avviare contemporaneamente due servizi sulla stessa porta.
+To use the app from a phone, configure a reachable hostname, HTTPS and a [reverse proxy](docs/operazioni.md). In Safari on iPhone, choose **Share → Add to Home Screen**. On Android, use the browser’s install command. Saving changes requires JavaScript. Offline mode shows a neutral page and does not cache private data or sync edits.
 
-```sh
-uv run pytest -q
-uv run ruff check .
-uv run ruff format --check .
-```
+The interface is currently in Italian. Internationalization (i18n) is planned for a future release, including English UI text, a language selector and locale-aware dates and numbers.
 
-## Stato e licenza
+### API and MCP
 
-MVP per uso personale e piccoli gruppi fidati. Il test end-to-end con ChatGPT remoto e l'installazione su dispositivi fisici restano aperti. Prima di un SaaS pubblico servono verifiche indipendenti di sicurezza, privacy, abusi e continuità operativa. Il repository è pubblico. La licenza di distribuzione è ancora da definire.
+[OpenAPI](http://localhost:8000/openapi.json) describes the versioned REST API under `/api/v1`. Both REST and the 13 MCP tools use the same domain rules. Create a revocable personal token in **Profilo → Token API e MCP**. Start with read-only access. Enable writes only when you want a client to record achievements. An authorized external client can see the data returned by its tools.
+
+## Documentation
+
+The detailed guides are currently in Italian.
+
+- [Operations](docs/operazioni.md) covers upgrades, backups, PostgreSQL, VPS hosting and TLS.
+- [REST API and data portability](docs/api.md) includes authentication, curl examples, filters, corrections and imports.
+- [MCP and OAuth](docs/mcp.md) covers Codex setup, tool permissions and the ChatGPT verification plan.
+- [Architecture and testing](docs/progetto.md) describes the data model, domain rules, limitations and verification steps.
+- [Agent instructions](AGENT.md) describe repository conventions.
+
+## Project status
+
+Life Platinum is an MVP for personal use and small trusted groups. It uses Python 3.13, FastAPI, Jinja, vanilla JavaScript, SQLAlchemy, Alembic and the official Python MCP SDK. End-to-end testing with remote ChatGPT and installation on physical iOS and Android devices are still pending. A public SaaS deployment needs further security, privacy, abuse prevention and recovery reviews.
+
+## License
+
+A license has not yet been selected.

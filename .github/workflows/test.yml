@@ -22,10 +22,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.14.0"
-      - run: uv sync --locked
-      - run: uv run ruff check . && uv run ruff format --check .
-      - run: uv run pytest -q
-      - run: uv run pytest -q
+      - run: make setup
+      - run: make check
+      - run: make test-postgres
         env:
           TEST_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
       - run: docker compose config --quiet
