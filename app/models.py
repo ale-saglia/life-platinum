@@ -1,7 +1,15 @@
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
-from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    UniqueConstraint,
+    false,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -50,7 +58,17 @@ class Credential(Owned, Base):
 
 class Collection(Owned, Base):
     __tablename__ = "collections"
-    __table_args__ = (UniqueConstraint("owner_id", "id"),)
+    __table_args__ = (
+        UniqueConstraint("owner_id", "id"),
+        Index(
+            "uq_default_per_owner",
+            "owner_id",
+            unique=True,
+            sqlite_where=text("is_default"),
+            postgresql_where=text("is_default"),
+        ),
+    )
+    is_default: Mapped[bool] = mapped_column(server_default=false())
     name: Mapped[str]
     description: Mapped[str]
     icon: Mapped[str]

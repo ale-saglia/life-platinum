@@ -6,7 +6,9 @@ Life Platinum is a private, self-hosted trophy board for real-life achievements.
 
 ## How it works
 
-Create a collection such as *Mountain trails*. Add a bronze trophy for your first sunrise hike, a silver trophy for completing three routes and a platinum trophy for finishing the collection. Confirm the sunrise hike yourself. The app unlocks the silver trophy when your count reaches three and awards platinum once all required trophies are complete.
+Start with **Nuovo trofeo** to save an achievement directly to **Non categorizzati** (Uncategorized). Every account has its own default collection. Opening the form from a specific collection selects that collection instead.
+
+For a themed collection, try *Mountain trails*. Add a bronze trophy for your first sunrise hike, a silver trophy for completing three routes and a platinum trophy for finishing the collection. Confirm the sunrise hike yourself. The app unlocks the silver trophy when your count reaches three and awards platinum once all required trophies are complete.
 
 - Group collections into optional seasons. Bonus trophies stay outside the platinum requirements.
 - Keep a trophy secret until you unlock it. Add notes, links and dates to your journal, and correct mistakes with a recorded reason.
@@ -30,7 +32,7 @@ docker compose ps
 1. Open [localhost:8000](http://localhost:8000) on the same machine. The address must match `PUBLIC_URL` exactly.
 2. Copy the generated `SETUP_KEY` value from your private `.env` file into the setup form. Create the first administrator account with a password of at least 12 characters.
 3. Remove the key from `.env` and run `docker compose up -d` again. Your data stays in the volume. Public registration remains closed.
-4. Open **Collezioni** to create your first collection. A fresh board is empty. The screenshot above uses test data.
+4. Choose **Nuovo trofeo** to add your first achievement or **Collezioni** to create another collection. The screenshot above uses test data.
 
 In **Profilo**, administrators can create accounts. Each user can change their password, manage sessions and tokens, export data or delete their account. Changing a password revokes all local sessions and personal tokens. Deleting the only administrator disables account creation and does not reopen setup.
 
@@ -40,7 +42,7 @@ Open **Profilo → Esporta o importa**. Choose the file type that matches your g
 
 | File | Export includes | Import behavior |
 | --- | --- | --- |
-| [Goals only](examples/goals.json) · **Solo obiettivi** | Active collections, seasons, unlock criteria, targets and trophy settings | Adds fresh collections with all trophies locked. Existing collections and profile settings stay intact. Importing twice creates two copies. |
+| [Goals only](examples/goals.json) · **Solo obiettivi** | Active collections, seasons, unlock criteria, targets and trophy settings | Adds collections with all trophies locked, reusing an untouched, empty default collection when the details match. Existing collections and profile settings stay intact. Importing twice creates two copies. |
 | [Full backup](examples/backup.json) · **Backup completo** | Profile preferences, all collections and trophies, archives, progress, notes, evidence and journal | Restores into an empty board and replaces profile preferences. Your login, permissions and credentials stay intact. |
 
 Both files contain secret trophy details. Keep personal exports private. The examples on GitHub use fictional data. To try the examples, download the **raw** JSON file, pick the matching form and confirm the import. Use a separate test account for the full backup.

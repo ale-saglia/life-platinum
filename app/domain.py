@@ -12,6 +12,8 @@ from app.models import Achievement as A
 from app.models import Collection as C
 from app.models import Event, User, now
 
+DEFAULT_COLLECTION = s.CollectionData(name="Non categorizzati", icon="star")
+
 
 def require(condition, message="Operazione non valida", code=409):
     if not condition:
@@ -99,6 +101,9 @@ class Board:
         require(obj is not None, "Elemento non trovato", 404)
         return obj
 
+    def default_collection(self):
+        return self.db.scalars(self.query(C).where(C.is_default)).one()
+
     def active(self):
         return self.query(A).where(A.archived_at.is_(None))
 
@@ -107,6 +112,7 @@ class Board:
             items = list(self.db.scalars(self.active().where(A.collection_id == c.id)))
         return dict(
             id=c.id,
+            is_default=c.is_default,
             **fields(c, s.CollectionData),
             archived_at=stamp(c.archived_at),
             platinum=next((status(a) for a in items if a.rarity == "platinum"), None),
@@ -130,6 +136,8 @@ class Board:
 
     def save_collection(self, data, id=None):
         c = self.owned(C, id) if id else C(owner_id=self.owner)
+        if id and c.is_default:
+            require(not data.archived, "La collezione predefinita deve restare attiva")
         self.apply(c, s.CollectionData, data, id)
         c.season = c.season or None
         self.platinum(c)
@@ -186,6 +194,8 @@ class Board:
 
     def save_achievement(self, data, id=None):
         a = self.owned(A, id) if id else A(owner_id=self.owner)
+        if not id and data.collection_id is None:
+            data = data.model_copy(update={"collection_id": self.default_collection().id})
         c = self.owned(C, a.collection_id if id else data.collection_id)
         require(not c.archived_at, "Ripristina prima la collezione")
         if id:

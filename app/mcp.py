@@ -78,8 +78,8 @@ def get_achievement(id: str) -> dict[str, object]:
 
 
 @server.tool()
-def create_achievement(data: s.Trophy) -> dict[str, object]:
-    """Crea un trofeo manuale, a conteggio (count con target) o platino automatico. hidden per i segreti."""
+def create_achievement(data: s.NewTrophy) -> dict[str, object]:
+    """Crea un trofeo manuale, a conteggio (count con target) o platino automatico. hidden per i segreti. Ometti collection_id per la collezione predefinita."""
     return invoke(lambda b: b.save_achievement(data), True)
 
 

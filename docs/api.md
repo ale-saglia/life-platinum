@@ -29,7 +29,9 @@ curl -fsS -H "Authorization: Bearer $LIFE_TOKEN" "$api/collections" \
   --json '{"name":"Sentieri e vette","season":"2027","icon":"peak"}'
 ```
 
-Per creare un trofeo sostituisci `ID_COLLEZIONE` con l'ID ricevuto. Usa un UUID nuovo come chiave per ciascuna attività reale.
+Ogni account ha una collezione predefinita **Non categorizzati**, identificata da `is_default: true`. Ometti `collection_id` in `POST /achievements` o in `create_achievement` via MCP per usarla. Puoi rinominarla e resta attiva come destinazione predefinita. Il ripristino di un backup è consentito anche quando la bacheca contiene soltanto la collezione predefinita vuota e invariata.
+
+Per creare un trofeo in una collezione specifica sostituisci `ID_COLLEZIONE` con l'ID ricevuto. Usa un UUID nuovo come chiave per ciascuna attività reale.
 
 ```sh
 curl -fsS -H "Authorization: Bearer $LIFE_TOKEN" "$api/achievements" \
@@ -55,5 +57,5 @@ Limiti HTTP di 128 KiB per richiesta ordinaria e 16 MiB per import. Per archivi 
 In **Profilo → Esporta o importa** scegli *Solo obiettivi* per trasferire le definizioni tra bacheche oppure *Backup completo* per ripristinare tutti i dati personali. I due formati hanno schemi distinti. Entrambi richiedono una sessione interattiva e includono gli eventuali segreti in chiaro.
 
 - `GET /export/goals` scarica [il formato degli obiettivi](../examples/goals.json). La radice contiene `version: 1`, `kind: "goals"` e `collections`. Ogni collezione contiene un array `achievements`. Sono esclusi elementi archiviati, ID, preferenze, progressi ed eventi.
-- `POST /import/goals` accetta lo stesso schema e aggiunge collezioni nuove, anche in presenza di altre collezioni omonime. Lo stato iniziale è bloccato. Importare di nuovo crea altre copie. La risposta 201 contiene le statistiche aggiornate. Campi estranei come `owner_id`, risultati già ottenuti o più platini nella stessa collezione invalidano l'intero file.
+- `POST /import/goals` accetta lo stesso schema e aggiunge collezioni nuove, anche in presenza di altre collezioni omonime. Lo stato iniziale è bloccato. La collezione predefinita vuota e invariata viene riutilizzata se tutti i suoi attributi coincidono. Importare di nuovo obiettivi già presenti crea altre copie. La risposta 201 contiene le statistiche aggiornate. Campi estranei come `owner_id`, risultati già ottenuti o più platini nella stessa collezione invalidano l'intero file.
 - `GET /export` e `POST /import` usano [il formato completo](../examples/backup.json). Per provare il ripristino senza usare un account reale, esegui `make demo`. I dati di esempio vengono caricati solo al primo avvio nel database demo.

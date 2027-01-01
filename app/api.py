@@ -52,7 +52,7 @@ def manage(b: Web, id: str) -> s.TrophyView:
 
 
 @router.post("/achievements", status_code=201)
-def create_achievement(b: Current, data: s.Trophy) -> s.TrophyView:
+def create_achievement(b: Current, data: s.NewTrophy) -> s.TrophyView:
     return b.save_achievement(data)
 
 

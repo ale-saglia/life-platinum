@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import AwareDatetime, Field, HttpUrl, model_validator
 
 from app import schemas as s
-from app.domain import Board, fields, require, stamp
+from app.domain import DEFAULT_COLLECTION, Board, fields, require, stamp
 from app.models import Achievement, Collection, Event, uid
 
 
@@ -14,6 +14,7 @@ class Row(s.Input):
 
 
 class Group(Row, s.CollectionData):
+    is_default: bool = False
     archived_at: AwareDatetime | None
 
 
@@ -44,6 +45,10 @@ class Backup(s.Input):
     history: list[Entry]
 
 
+def untouched_default(group):
+    return group.is_default and fields(group, s.CollectionData) == DEFAULT_COLLECTION.model_dump()
+
+
 def export_data(board: Board):
     def rows(model, schema):
         return [
@@ -51,20 +56,45 @@ def export_data(board: Board):
             for obj in board.db.scalars(board.query(model).order_by(model.created_at))
         ]
 
+    groups = rows(Collection, Group)
+    achievements = rows(Achievement, Item)
+    used = {item["collection_id"] for item in achievements}
     return Backup(
         version=1,
         profile=fields(board.user, s.Profile),
-        collections=rows(Collection, Group),
-        achievements=rows(Achievement, Item),
+        collections=[g for g in groups if g["id"] in used or not untouched_default(Group(**g))],
+        achievements=achievements,
         history=rows(Event, Entry),
     )
 
 
 def restore(b: Board, data: Backup):
+    default = b.default_collection()
     require(
-        not b.db.scalar(b.query(Collection).limit(1)),
+        untouched_default(default)
+        and not b.db.scalar(b.query(Collection).where(~Collection.is_default).limit(1))
+        and not b.db.scalar(b.query(Achievement).limit(1)),
         "Importazione consentita solo con una bacheca vuota",
     )
+    defaults = [g for g in data.collections if g.is_default]
+    if not defaults:
+        # Older v1 backups had no marker. Follow the same rule as the upgrade.
+        defaults = [
+            g
+            for g in data.collections
+            if "is_default" not in g.model_fields_set
+            and g.name == DEFAULT_COLLECTION.name
+            and not g.season
+            and not g.archived_at
+        ][:1]
+    require(
+        len(defaults) <= 1 and not any(g.archived_at for g in defaults),
+        "Collezione predefinita non valida",
+        422,
+    )
+    if defaults:
+        b.db.delete(default)
+        b.db.flush()
     for key, value in data.profile.model_dump().items():
         setattr(b.user, key, value)
 
@@ -73,6 +103,8 @@ def restore(b: Board, data: Backup):
         for row in rows:
             require(row.id not in ids, "Identificativo duplicato", 422)
             values = row.model_dump()
+            if model is Collection:
+                values["is_default"] = row in defaults
             ids[row.id] = values["id"] = uid()
             if foreign:
                 require(values[foreign] in parents, "Riferimento non valido", 422)
@@ -128,17 +160,26 @@ def export_goals(board: Board) -> Goals:
     for item in board.db.scalars(board.active().order_by(Achievement.created_at, Achievement.id)):
         if item.collection_id in groups:
             groups[item.collection_id].achievements.append(s.Goal(**fields(item, s.Goal)))
+    default_id = board.default_collection().id
+    if not groups[default_id].achievements:
+        del groups[default_id]
     return Goals(version=1, kind="goals", collections=list(groups.values()))
 
 
 def import_goals(board: Board, data: Goals):
-    # Every collection is new and every trophy starts locked. No foreign IDs are accepted.
+    default = board.default_collection()
+    can_reuse = untouched_default(default) and not board.db.scalar(
+        board.query(Achievement).where(Achievement.collection_id == default.id).limit(1)
+    )
     for group in data.collections:
-        group_id = uid()
-        board.db.add(
-            Collection(id=group_id, owner_id=board.owner, **fields(group, s.CollectionData))
-        )
-        board.db.flush()
+        attributes = fields(group, s.CollectionData)
+        if can_reuse and attributes == DEFAULT_COLLECTION.model_dump():
+            group_id = default.id
+            can_reuse = False
+        else:
+            group_id = uid()
+            board.db.add(Collection(id=group_id, owner_id=board.owner, **attributes))
+            board.db.flush()
         board.db.add_all(
             Achievement(owner_id=board.owner, collection_id=group_id, **goal.model_dump())
             for goal in group.achievements

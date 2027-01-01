@@ -2,7 +2,7 @@
 {% from 'ui.html' import glyph,row,pager %}
 {% block content %}
 <div class="between heading"><h1>{{collection.name if collection else 'Trofei'}}</h1>
-{% if groups|rejectattr('archived_at')|list %}<a class="button" href="/achievements/new{% if collection %}?collection_id={{collection.id}}{% endif %}">{{glyph('plus')}} Nuovo trofeo</a>{% else %}<a class="button" href="/collections/new">Crea collezione</a>{% endif %}</div>
+{% if groups|rejectattr('archived_at')|list %}<a class="button" href="/achievements/new{% if collection and not collection.archived_at %}?collection_id={{collection.id}}{% endif %}">{{glyph('plus')}} Nuovo trofeo</a>{% else %}<a class="button" href="/collections/new">Crea collezione</a>{% endif %}</div>
 {% if collection %}<div class="card"><div class="between"><b>{{collection.completed}} / {{collection.required}} obbligatori</b><a href="/collections/{{collection.id}}/edit">Modifica collezione</a></div>
 <progress aria-label="Progresso della collezione" max="{{collection.required or 1}}" value="{{collection.completed}}"></progress><p>{{collection.description}}</p></div>{% endif %}
 <form class="filters" method="get">

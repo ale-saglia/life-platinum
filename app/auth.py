@@ -17,8 +17,8 @@ from sqlalchemy import delete, select
 from app import config as cfg
 from app import schemas as s
 from app.db import transaction
-from app.domain import Board, require, stamp
-from app.models import Credential, Installation, User, now
+from app.domain import DEFAULT_COLLECTION, Board, require, stamp
+from app.models import Collection, Credential, Installation, User, now
 
 router = APIRouter(prefix="/api/v1", tags=["Account"])
 hasher = PasswordHasher()
@@ -161,6 +161,8 @@ def create(db, data, admin=False):
     )
     require(user.display_name, "Nome obbligatorio", 422)
     db.add(user)
+    db.flush()
+    db.add(Collection(owner_id=user.id, is_default=True, **DEFAULT_COLLECTION.model_dump()))
     db.flush()
     return user
 

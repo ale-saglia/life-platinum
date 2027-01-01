@@ -85,7 +85,7 @@ def test_bad_goals_are_atomic(api, bad):
     data = example("goals")
     data["collections"][1]["achievements"][0].update(bad)
     assert api.post(api_base + "import/goals", json=data).status_code == 422
-    assert api.get(api_base + "collections").json()["total"] == 0
+    assert api.get(api_base + "collections").json()["total"] == 1
 
 
 def test_goals_private_and_active_only(api):

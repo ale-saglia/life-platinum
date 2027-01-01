@@ -94,7 +94,7 @@ def test_backup(api):
         ).status_code
         == 422
     )
-    assert api.get(base + "collections").json()["total"] == 0
+    assert api.get(base + "collections").json()["total"] == 1
     assert api.post(base + "import", json=data).json()["unlocked"] == 1
     assert api.get(a + id).status_code == 404
     assert api.get(base + "history").json()["total"] == 1

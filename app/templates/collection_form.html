@@ -9,4 +9,4 @@
 <label>Campagna facoltativa<input name="season" maxlength="64" value="{{c.season or '' if c}}" placeholder="Es. 2027"></label>
 <label>Descrizione<textarea name="description" maxlength="2000">{{c.description if c}}</textarea></label>
 {{icon_picker(c.icon if c else 'compass')}}<button>Salva collezione</button></form>
-{% if c %}{{archive(c,'collections','/collections')}}{% endif %}{% endblock %}
+{% if c and not c.is_default %}{{archive(c,'collections','/collections')}}{% endif %}{% endblock %}

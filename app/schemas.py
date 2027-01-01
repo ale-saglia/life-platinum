@@ -108,6 +108,12 @@ class Goal(Input):
         return self
 
 
+class NewTrophy(Goal):
+    collection_id: Name | None = Field(
+        default=None, description="Se omesso, usa la collezione predefinita dell’account."
+    )
+
+
 class Trophy(Goal):
     collection_id: Name
 
@@ -194,6 +200,7 @@ class Stats(Summary):
 
 
 class CollectionView(Summary, CollectionData):
+    is_default: bool
     id: str
     archived_at: AwareDatetime | None
     platinum: Status | None
