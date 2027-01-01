@@ -1,0 +1,72 @@
+{% macro glyph(name) -%}
+{% set paths={
+'grid':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+'layers':'m2 7 10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
+'clock':'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 6v6l4 2',
+'user':'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',
+'cup':'M6 3h12v5q0 8-6 8T6 8z M6 5H2q0 7 5 7 M18 5h4q0 7-5 7 M12 16v5 M7 21h10',
+'star':'m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
+'peak':'M2 20 9 6l3 5 4-8 7 17z M12 11l3 5',
+'music':'M9 17V5l12-3v13 M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0 M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0 M9 9l12-3',
+'compass':'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M17 7l-3 7-7 3 3-7z',
+'heart':'M12 21 3 12C-2 4 7 0 12 6c5-6 14-2 9 6z',
+'bolt':'M14 2 4 14h7l-1 8 10-12h-7z',
+'moon':'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11z',
+'plus':'M5 12h14 M12 5v14','right':'m9 6 6 6-6 6','check':'m4 12 5 5 11-11',
+'lock':'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3'} %}
+<svg aria-hidden="true" viewBox="0 0 24 24" class="glyph"><path d="{{paths[name]}}"/></svg>
+{%- endmacro %}
+
+{% macro medal(level) %}
+<svg viewBox="0 0 72 76" class="medal {{level}}" aria-hidden="true">
+<path fill="currentColor" opacity=".22" d="M5 17 36 1l31 16v33L36 74 5 50Z"/>
+<path stroke="currentColor" stroke-width="2" fill="none" d="M8 19 36 5l28 14v29L36 69 8 48Z"/>
+<path fill="currentColor" opacity=".56" d="M8 19 36 5l28 14-8 5-20-10-20 10zM8 48l8-5 20 16v10z"/>
+<path fill="currentColor" opacity=".22" d="m64 19-8 5v19L36 59v10l28-21z"/>
+<path fill="currentColor" d="{% if level=='platinum' %}m36 17 5 13 12 5-12 5-5 14-5-14-12-5 12-5z{% elif level=='gold' %}m36 19 5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z{% elif level=='silver' %}m36 19 14 16-14 17-14-17z{% else %}m36 21 15 26H21z{% endif %}"/>
+<path fill="#101825" opacity=".36" d="M36 21v29l10-6-4-7 6-5-8-2z"/>
+</svg>{% endmacro %}
+
+{% macro group(c) %}
+<article class="card group">
+<div class="between"><span class="symbol">{{glyph(c.icon)}}</span><small>{{c.season or 'Sempre'}} {% if c.platinum=='unlocked' %} · Platino ✓{% endif %}</small></div>
+<h3><a href="/achievements?collection_id={{c.id}}{% if c.archived_at %}&archived=true{% endif %}">{{c.name}}</a></h3>
+{% if c.description %}<p>{{c.description}}</p>{% endif %}
+<div class="between"><small>{{c.completed}} / {{c.required}} obbligatori</small><a class="quiet" href="/collections/{{c.id}}/edit">Modifica</a></div>
+<progress aria-label="Progresso per il platino" value="{{c.completed}}" max="{{c.required or 1}}"></progress>
+</article>{% endmacro %}
+
+{% macro row(a) %}
+<a href="/achievements/{{a.id}}" class="row">
+<span class="symbol {{a.rarity}}">{{glyph('lock' if a.masked else a.icon)}}</span>
+<span class="grow"><b>{{a.title}}</b><small><span class="{{a.rarity}}">{{rarity[a.rarity]}}</span> · {{states[a.status]}}{% if not a.required_for_platinum %} · Bonus{% endif %}</small>
+{% if a.target %}<progress aria-label="Avanzamento" value="{{a.progress}}" max="{{a.target}}"></progress>{% endif %}</span>
+{% if a.target %}<small>{{a.progress}} / {{a.target}}</small>{% endif %}{{glyph('check' if a.unlocked_at else 'right')}}</a>{% endmacro %}
+
+{% macro journal(items,local,detail=false) %}
+<div class="card list">{% for e in items %}
+<div class="row"><span class="symbol {{e.rarity}}">{{glyph(e.icon)}}</span>
+<div class="grow"><a href="/achievements/{{e.achievement_id}}"><b>{{e.title}}</b></a>
+<small>{{events[e.event_type]}}{% if e.event_type in ['correction','progress'] %} · {{e.value}}{% endif %} · {{e.occurred_on.strftime('%d/%m/%Y')}}</small>
+{% if detail %}<small>Registrato il {{local(e.created_at)}} · {{e.source|upper}}</small>
+{% if e.note %}<p>{{e.note}}</p>{% endif %}
+{% if e.evidence_url %}<a href="{{e.evidence_url}}" rel="noreferrer" target="_blank">Vedi prova ↗</a>{% endif %}{% endif %}</div></div>
+{% else %}<p class="empty">Qui troverai le tue conquiste.</p>{% endfor %}</div>{% endmacro %}
+
+{% macro pager(page,request) %}
+<div class="between">
+{% if page.offset %}<a href="?{{request.query_params|urlencode}}&offset={{[0,page.offset-page.limit]|max}}">← Indietro</a>{% endif %}
+{% if page.offset+page.limit < page.total %}<a href="?{{request.query_params|urlencode}}&offset={{page.offset+page.limit}}">Avanti →</a>{% endif %}</div>
+{% endmacro %}
+
+{% macro icon_picker(current) %}
+<fieldset><legend>Icona</legend><div class="picker">{% for key,name in icons.items() %}
+<label title="{{name}}"><input type="radio" name="icon" value="{{key}}" {% if key==current %}checked{% endif %} aria-label="{{name}}">{{glyph(key)}}</label>
+{% endfor %}</div></fieldset>
+{% endmacro %}
+
+{% macro archive(obj,kind,dest) %}
+<form data-api="/{{kind}}/{{obj.id}}" data-method="PATCH" data-next="{{dest}}" data-confirm="Confermi la modifica dell’archivio?">
+<input type="hidden" name="archived" data-bool value="{{'false' if obj.archived_at else 'true'}}">
+<button class="sub">{{'Ripristina' if obj.archived_at else 'Archivia'}}</button></form>
+{% endmacro %}

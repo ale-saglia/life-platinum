@@ -222,11 +222,16 @@ class Board:
         if c.archived_at:
             return
         items = list(self.db.scalars(self.active().where(A.collection_id == c.id)))
-        gold = next((a for a in items if a.rarity == "platinum"), None)
+        platinum = next((a for a in items if a.rarity == "platinum"), None)
         required = [a for a in items if a.required_for_platinum and a.rarity != "platinum"]
-        if gold and not gold.unlocked_at and required and all(a.unlocked_at for a in required):
-            self.unlock(gold, max(a.achieved_on for a in required))
-            self.event(gold, "platinum", gold.achieved_on)
+        if (
+            platinum
+            and not platinum.unlocked_at
+            and required
+            and all(a.unlocked_at for a in required)
+        ):
+            self.unlock(platinum, max(a.achieved_on for a in required))
+            self.event(platinum, "platinum", platinum.achieved_on)
 
     def event(self, a, kind, day, data=None, fingerprint=None):
         self.db.add(

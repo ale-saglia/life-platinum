@@ -116,3 +116,67 @@ def test_session_and_csrf(api):
     assert api.get(base + "me", headers=headers).status_code == 401
     assert api.post(base + "logout").status_code == 200
     assert api.get(base + "me").status_code == 401
+
+
+def test_archives_and_validation(api):
+    c = group(api)
+    id = add(api, c, type="count", target=2)
+    assert api.patch(a + id, json={"target": 0}).status_code == 422
+    assert (
+        api.post(
+            a + id + "/progress", json={"delta": -1, "idempotency_key": "invalid1"}
+        ).status_code
+        == 422
+    )
+    assert (
+        api.post(
+            a + id + "/progress",
+            json={"value": 3, "idempotency_key": "invalid1", "occurred_on": "2999-01-01"},
+        ).status_code
+        == 422
+    )
+    assert api.patch(a + id, json={"archived": True}).status_code == 200
+    assert api.get(base + "stats").json()["total"] == 0
+    assert api.get(base + "achievements?archived=true").json()["items"][0]["id"] == id
+    assert api.patch(a + id, json={"archived": False}).status_code == 200
+    assert api.patch(base + "collections/" + c, json={"archived": True}).status_code == 200
+    assert (
+        api.post(a + id + "/progress", json={"delta": 1, "idempotency_key": "archived"}).status_code
+        == 409
+    )
+    assert api.get(base + "achievements").json()["total"] == 0
+
+
+def test_password_and_deletion(api):
+    headers = token(api)
+    new = password + "-changed"
+    assert (
+        api.post(base + "password", json={"password": password, "new_password": new}).status_code
+        == 200
+    )
+    assert api.get(base + "me").status_code == 401
+    assert api.get(base + "me", headers=headers).status_code == 401
+    assert api.post(base + "login", json={"login": "primo", "password": new}).status_code == 200
+    add(api, group(api))
+    assert (
+        api.request(
+            "DELETE", base + "me", json={"password": new, "confirmation": "ELIMINA"}
+        ).status_code
+        == 200
+    )
+    assert api.get(base + "me").status_code == 401
+    assert api.post(base + "login", json={"login": "primo", "password": new}).status_code == 401
+
+
+def test_limits(api):
+    assert api.post(base + "login", content="a" * 140000).status_code == 413
+    for _ in range(14):
+        assert (
+            api.post(
+                base + "login", json={"login": "primo", "password": password + "bad"}
+            ).status_code
+            == 401
+        )
+    assert (
+        api.post(base + "login", json={"login": "primo", "password": password}).status_code == 429
+    )

@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from starlette.datastructures import Headers, MutableHeaders
 
-from app import api, auth, mcp
+from app import api, auth, mcp, web
 from app import config as cfg
 from app.db import transaction
 
@@ -117,5 +117,6 @@ if cfg.ISSUER and cfg.MCP_ENABLED:
 
 app.include_router(auth.router)
 app.include_router(api.router)
+app.include_router(web.router)
 app.mount("/static", StaticFiles(directory="app/static"))
 app.mount("/", mcp.gateway)

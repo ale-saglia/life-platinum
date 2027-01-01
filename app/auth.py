@@ -11,6 +11,7 @@ import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.security import APIKeyCookie, HTTPBearer
 from sqlalchemy import delete, select
 
 from app import config as cfg
@@ -102,14 +103,18 @@ def csrf(request):
     )
 
 
-def current(request: Request):
+def current(
+    request: Request,
+    token: Annotated[object, Depends(HTTPBearer(auto_error=False))],
+    session_cookie: Annotated[str | None, Depends(APIKeyCookie(name=cookie, auto_error=False))],
+):
     session = "authorization" not in request.headers
     write = request.method != "GET"
     if session and write:
         csrf(request)
     with transaction(write) as db:
         user = authenticate(
-            db, request.cookies.get(cookie) if session else bearer(request.headers), session, write
+            db, session_cookie if session else (token.credentials if token else ""), session, write
         )
         yield Board(db, user, "web" if session else "api")
 
@@ -188,7 +193,7 @@ def login(request: Request, data: s.SignIn, response: Response):
 
 
 @router.get("/me")
-def profile(b: Current):
+def profile(b: Current) -> s.ProfileView:
     return b.profile()
 
 

@@ -2,7 +2,15 @@ from datetime import date
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    field_validator,
+    model_validator,
+)
 
 Rarity = Literal["bronze", "silver", "gold", "platinum"]
 Status = Literal["locked", "in_progress", "unlocked"]
@@ -162,3 +170,57 @@ class Filters(CollectionsFilter):
 class HistoryFilter(Page):
     achievement_id: Name | None = None
     unlocks_only: bool = False
+
+
+class ProfileView(Profile):
+    id: str
+    login: str
+    admin: bool
+
+
+class Summary(Input):
+    total: int
+    unlocked: int
+    required: int
+    completed: int
+
+
+class Stats(Summary):
+    rarities: dict[Rarity, int]
+    seasons: dict[str, Summary]
+
+
+class CollectionView(Summary, CollectionData):
+    id: str
+    archived_at: AwareDatetime | None
+    platinum: Status | None
+
+
+class TrophyView(Trophy):
+    id: str
+    masked: bool
+    progress: int
+    status: Status
+    archived_at: AwareDatetime | None
+    unlocked_at: AwareDatetime | None
+    achieved_on: date | None
+
+
+class EventView(Input):
+    id: str
+    achievement_id: str
+    title: str
+    rarity: Rarity
+    icon: Icon
+    event_type: Literal["unlock", "progress", "correction", "platinum"]
+    value: int
+    created_at: AwareDatetime
+    occurred_on: date
+    source: Literal["web", "api", "mcp"]
+    note: Text
+    evidence_url: HttpUrl | None
+
+
+class Results[T](Page):
+    total: int
+    items: list[T]
