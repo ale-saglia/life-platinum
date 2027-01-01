@@ -1,8 +1,15 @@
 import re
+import tomllib
 from html import unescape
+from pathlib import Path
 
 import pytest
 from conftest import add, group
+
+
+def test_openapi_matches_project_version(client):
+    project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+    assert client.get("/openapi.json").json()["info"]["version"] == project["version"]
 
 
 def test_pages(api):

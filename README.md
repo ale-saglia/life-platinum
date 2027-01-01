@@ -2,7 +2,7 @@
 
 Life Platinum is a private, self-hosted trophy board for real-life achievements. Pick an experience, decide what counts as completing it, and record the day it happened. Use the mobile web app, the REST API or an authorized MCP client.
 
-[Quick start](#quick-start-with-docker-compose) · [Documentation](#documentation) · [Roadmap](ROADMAP.md)
+[Quick start](#quick-start-with-docker-compose) · [Documentation](#documentation) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 ![Life Platinum dashboard with sample achievements and collection progress](docs/dashboard.png)
 
@@ -27,15 +27,15 @@ The [GitHub Container Registry package](https://github.com/users/ale-saglia/pack
 mkdir life-platinum
 cd life-platinum
 umask 077
-curl -fsSLo compose.yml https://raw.githubusercontent.com/ale-saglia/life-platinum/main/compose.yml
-printf 'LIFE_PLATINUM_IMAGE=ghcr.io/ale-saglia/life-platinum:latest\n' > .env
+curl -fsSLo compose.yml https://raw.githubusercontent.com/ale-saglia/life-platinum/v0.2.0/compose.yml
+printf 'LIFE_PLATINUM_IMAGE=ghcr.io/ale-saglia/life-platinum:0.2.0\n' > .env
 printf 'SETUP_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
 docker compose up -d --no-build --pull always --wait
 ```
 
-The `latest` tag follows successful builds of `main`. To pin a build, replace `latest` with `sha-<full commit SHA>` from a published image. A Git tag such as `v1.2.3` also produces the image tag `1.2.3`. Pulling an image directly works with `docker pull ghcr.io/ale-saglia/life-platinum:latest`.
+These commands pin both Compose and the image to [v0.2.0](https://github.com/ale-saglia/life-platinum/releases/tag/v0.2.0). To pull just the image, run `docker pull ghcr.io/ale-saglia/life-platinum:0.2.0`. The `latest` tag follows successful builds of `main`. Published commits are also available as `sha-<full commit SHA>`.
 
-Before upgrading, [back up your data](docs/operazioni.md). Run `docker compose up -d --no-build --pull always --wait` in the same directory to keep the existing volume. Use `--no-build` for installations that only have the Compose file.
+Before upgrading, [back up your data](docs/operazioni.md). Check the [release notes](CHANGELOG.md) for Compose changes and update the image tag in `.env`. Run `docker compose up -d --no-build --pull always --wait` in the same directory to keep the existing volume.
 
 ### Build from source
 

@@ -2,14 +2,15 @@
 
 The next priority is to make the entire app usable in English and Italian, including offline. Life Platinum will remain self-hosted first, with one application container, a REST API and optional MCP access.
 
-Version numbers below are proposed milestones. Check [GitHub Releases](https://github.com/ale-saglia/life-platinum/releases) for published versions.
+See the [changelog](CHANGELOG.md) for release history. Future version numbers are proposed milestones.
 
-## Available on main
+## Released · [v0.2.0 · Offline & Self-Hosting](https://github.com/ale-saglia/life-platinum/releases/tag/v0.2.0)
 
-| Milestone | What you can do today |
+| Area | What you can do today |
 | --- | --- |
-| v0.1.0 · Core MVP | Run Life Platinum with Docker Compose and SQLite or PostgreSQL. Create collections and trophies, track progress, import and export JSON, and connect REST or MCP clients. |
-| v0.2.0 · Offline access and sync | Enable a [local copy](docs/offline.md) on a trusted device, record changes while disconnected or waiting for the server, and resolve conflicts after reconnecting. |
+| Core MVP | Create collections and trophies, track progress, import and export JSON, and connect REST or MCP clients. |
+| Self-hosting | Install a [prebuilt image](README.md#use-the-prebuilt-image) for AMD64 or ARM64 with Docker Compose and SQLite or PostgreSQL. |
+| Offline access and sync | Enable a [local copy](docs/offline.md) on a trusted device, record changes while disconnected or waiting for the server, and resolve conflicts after reconnecting. |
 
 ## Next · v0.3.0 · English and Italian
 
@@ -17,7 +18,7 @@ Version numbers below are proposed milestones. Check [GitHub Releases](https://g
 - [ ] Add a language selector to the profile. Save the choice per account and use it offline.
 - [ ] Translate setup, sign-in, forms, errors, notifications and sync conflicts. Share translation files across Python, Jinja and JavaScript.
 - [ ] Format dates and numbers for the selected language. Preserve user content, stored dates, JSON formats, REST fields and MCP tool names.
-- [ ] Translate the remaining [project guides](README.md#documentation) into English and start a changelog.
+- [ ] Translate the remaining [project guides](README.md#documentation) into English.
 - [ ] Check for missing translations automatically and test both languages online and offline.
 
 **Acceptance test.** Create a trophy in English, switch to Italian, reopen the app offline and record progress. After reconnecting, verify that the update appears exactly once, the original trophy title is unchanged and the selected language survives a new sign-in.
