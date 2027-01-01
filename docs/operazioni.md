@@ -74,6 +74,10 @@ life.example.org {
 }
 ```
 
-Rimuovi la regola `respond` solo se vuoi esporre MCP autenticato. Per ChatGPT configura prima il [resource server](mcp.md). Su reti private usa un certificato fidato dai dispositivi. Esponi solo il proxy, limita le richieste in ingresso e non registrare header Authorization, cookie, body o query di ricerca. L'app ignora gli header forwarded. Dietro proxy il limite locale di 15 tentativi al minuto può essere condiviso fra utenti. Aggiungi un limite per indirizzo reale al proxy.
+Rimuovi la regola `respond` solo se vuoi esporre MCP autenticato. Per ChatGPT configura prima il [resource server](mcp.md). Su reti private usa un certificato fidato dai dispositivi. Esponi solo il proxy, limita le richieste in ingresso e non registrare header Authorization, cookie, body o query di ricerca. Aggiungi al proxy un limite per indirizzo reale.
+
+L'app ammette 15 tentativi al minuto per ogni coppia di indirizzo IP e nome utente. La configurazione iniziale è limitata per solo IP. L'app non legge mai `X-Forwarded-For`, perché il client può falsificarlo. Dietro un proxy generico tutti condividono l'indirizzo del proxy: il blocco riguarda un solo nome utente, ma può ancora provocarlo un estraneo che lo conosce.
+
+Su Render, riconosciuto dalla variabile `RENDER=true` che la piattaforma imposta da sola, l'app usa `CF-Connecting-IP`. Cloudflare lo imposta sul traffico pubblico e [respinge le richieste che lo contengono già](https://render.com/articles/host-pocketbase-on-render). Gli indirizzi IPv6 sono raggruppati per /64. Le richieste dalla rete privata di Render non passano da Cloudflare e possono falsificarlo: esegui in quella rete solo servizi fidati. Non impostare `RENDER` altrove.
 
 Proteggi `.env` con permessi 600. Chi controlla Docker o il disco può leggere i dati. Non pubblicare l'output completo di `docker compose config`. Per un hosting a container usa la stessa immagine con una directory persistente su `/data`, oppure PostgreSQL, e passa le variabili dall'ambiente.

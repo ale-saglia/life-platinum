@@ -3,6 +3,7 @@ import json
 import secrets
 from collections import defaultdict, deque
 from datetime import timedelta
+from ipaddress import ip_address, ip_network
 from threading import Lock
 from time import monotonic
 from typing import Annotated
@@ -30,10 +31,29 @@ subjects = json.loads(cfg.SUBJECTS or "{}")
 jwks = jwt.PyJWKClient(cfg.JWKS, timeout=5) if cfg.ISSUER else None
 
 
-def throttle(request):
+def client_ip(request):
+    # Cloudflare sets CF-Connecting-IP and rejects public requests that supply it.
+    # X-Forwarded-For is never read, since callers control its first entries.
+    # Outside Render nothing vouches for either header.
+    peer = request.client.host
+    if not cfg.RENDER:
+        return peer
+    try:
+        ip = ip_address(request.headers.get("cf-connecting-ip", ""))
+    except ValueError:
+        return peer
+    # A single IPv6 client usually controls a whole /64.
+    return str(ip if ip.version == 4 else ip_network((int(ip), 64), strict=False))
+
+
+def throttle(request, login=""):
+    key = client_ip(request), login.lower()
     with lock:
-        q = attempts[request.client.host]
         t = monotonic()
+        # Logins are caller-supplied, so drop expired buckets to bound memory.
+        for old in [k for k, v in attempts.items() if v[-1] < t - 60]:
+            del attempts[old]
+        q = attempts[key]
         while q and q[0] < t - 60:
             q.popleft()
         require(len(q) < 15, "Troppi tentativi. Riprova tra un minuto", 429)
@@ -170,6 +190,7 @@ def create(db, data, admin=False):
 @router.post("/setup")
 def setup(request: Request, data: s.Setup, response: Response):
     csrf(request)
+    # By IP only: varying the chosen login must not allow more guesses at the key.
     throttle(request)
     require(
         len(cfg.SETUP_KEY) >= 16
@@ -186,7 +207,7 @@ def setup(request: Request, data: s.Setup, response: Response):
 @router.post("/login")
 def login(request: Request, data: s.SignIn, response: Response):
     csrf(request)
-    throttle(request)
+    throttle(request, data.login)
     with transaction(True) as db:
         user = db.scalar(select(User).where(User.login == data.login.lower()).with_for_update())
         verify(user, data.password)
@@ -225,7 +246,7 @@ def logout(b: Web, request: Request, response: Response):
 
 @router.post("/password")
 def change_password(b: Web, data: s.Password, request: Request):
-    throttle(request)
+    throttle(request, b.user.login)
     verify(b.user, data.password)
     b.user.password_hash = hasher.hash(data.new_password)
     b.db.execute(delete(Credential).where(Credential.owner_id == b.owner))
@@ -259,7 +280,7 @@ def revoke(b: Web, id: str):
 
 @router.delete("/me")
 def remove(b: Web, data: s.Delete, request: Request):
-    throttle(request)
+    throttle(request, b.user.login)
     verify(b.user, data.password)
     b.db.delete(b.user)
     return {"ok": True}

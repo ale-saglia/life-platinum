@@ -35,4 +35,4 @@ Per il collaudo funzionale usa un'istanza isolata. Crea un account da browser, u
 
 ## Limiti dell'MVP
 
-Ottimizzato per bacheche personali. Statistiche ed export elaborano i dati di un account in memoria. Limite di login per processo. L'associazione OAuth è configurata dall'operatore. Nessun recupero password tramite email. L'operatore del server è fidato e deve proteggere file, database e backup. Non sono inclusi pagamenti, social, app native, sincronizzazione offline, allegati o automazioni esterne.
+Ottimizzato per bacheche personali. Statistiche ed export elaborano i dati di un account in memoria. Limite di login per processo, per IP e nome utente. L'associazione OAuth è configurata dall'operatore. Nessun recupero password tramite email. L'operatore del server è fidato e deve proteggere file, database e backup. Non sono inclusi pagamenti, social, app native, sincronizzazione offline, allegati o automazioni esterne.

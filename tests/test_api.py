@@ -1,6 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 
-from conftest import add, group, password, second, token
+import pytest
+from conftest import account, add, group, password, second, token
+
+from app import auth, config
 
 base = "/api/v1/"
 a = base + "achievements/"
@@ -170,7 +173,7 @@ def test_password_and_deletion(api):
 
 def test_limits(api):
     assert api.post(base + "login", content="a" * 140000).status_code == 413
-    for _ in range(14):
+    for _ in range(15):
         assert (
             api.post(
                 base + "login", json={"login": "primo", "password": password + "bad"}
@@ -180,3 +183,71 @@ def test_limits(api):
     assert (
         api.post(base + "login", json={"login": "primo", "password": password}).status_code == 429
     )
+
+
+def attempt(api, login="primo", secret=password, **headers):
+    headers = {k.replace("_", "-"): v for k, v in headers.items()}
+    return api.post(
+        base + "login", json={"login": login, "password": secret}, headers=headers
+    ).status_code
+
+
+def block(api, login="primo", **headers):
+    for _ in range(15):
+        assert attempt(api, login, password + "bad", **headers) == 401
+    assert attempt(api, login, **headers) == 429
+
+
+def test_limit_per_client_and_login(api, monkeypatch):
+    monkeypatch.setattr(config, "RENDER", True)
+    second(api)
+    block(api, cf_connecting_ip="203.0.113.1")
+    assert attempt(api, "PRIMO", cf_connecting_ip="203.0.113.1") == 429
+    assert attempt(api, "secondo", cf_connecting_ip="203.0.113.1") == 200
+    assert attempt(api, cf_connecting_ip="203.0.113.2") == 200
+
+
+def test_limit_groups_ipv6_network(api, monkeypatch):
+    monkeypatch.setattr(config, "RENDER", True)
+    block(api, cf_connecting_ip="2001:db8:0:1::1")
+    assert attempt(api, cf_connecting_ip="2001:db8:0:1:ffff::2") == 429
+    assert attempt(api, cf_connecting_ip="2001:db8:0:2::1") == 200
+
+
+@pytest.mark.parametrize(
+    "render, header",
+    [(True, "X-Forwarded-For"), (False, "X-Forwarded-For"), (False, "CF-Connecting-IP")],
+)
+def test_limit_ignores_forged_header(api, monkeypatch, render, header):
+    monkeypatch.setattr(config, "RENDER", render)
+    real = {"CF-Connecting-IP": "203.0.113.1"} if render else {}
+    for i in range(15):
+        assert attempt(api, secret=password + "bad", **real, **{header: f"198.51.100.{i}"}) == 401
+    assert attempt(api, **real, **{header: "198.51.100.99"}) == 429
+
+
+def test_limit_invalid_client_header_uses_peer(api, monkeypatch):
+    monkeypatch.setattr(config, "RENDER", True)
+    for i in range(15):
+        assert attempt(api, secret=password + "bad", cf_connecting_ip=f"falso-{i}") == 401
+    assert attempt(api) == 429
+
+
+def test_setup_limit_ignores_login(api):
+    # The fixture's setup already used one attempt.
+    for i in range(14):
+        data = account(f"utente{i}") | {"setup_key": password}
+        assert api.post(base + "setup", json=data).status_code == 403
+    data = account("altro") | {"setup_key": config.SETUP_KEY}
+    assert api.post(base + "setup", json=data).status_code == 429
+
+
+def test_limit_expires(api, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(auth, "monotonic", lambda: clock[0])
+    auth.attempts.clear()
+    block(api)
+    clock[0] += 61
+    assert attempt(api, "assente") == 401
+    assert [login for _, login in auth.attempts] == ["assente"]
+    assert attempt(api) == 200

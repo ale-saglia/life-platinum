@@ -55,8 +55,8 @@
 
 {% macro pager(page,request) %}
 <div class="between">
-{% if page.offset %}<a href="?{{request.query_params|urlencode}}&offset={{[0,page.offset-page.limit]|max}}">← Indietro</a>{% endif %}
-{% if page.offset+page.limit < page.total %}<a href="?{{request.query_params|urlencode}}&offset={{page.offset+page.limit}}">Avanti →</a>{% endif %}</div>
+{% if page.offset %}<a href="?{{dict(request.query_params, offset=[0,page.offset-page.limit]|max)|urlencode}}">← Indietro</a>{% endif %}
+{% if page.offset+page.limit < page.total %}<a href="?{{dict(request.query_params, offset=page.offset+page.limit)|urlencode}}">Avanti →</a>{% endif %}</div>
 {% endmacro %}
 
 {% macro icon_picker(current) %}

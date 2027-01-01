@@ -19,6 +19,8 @@ if (
     )
 ):
     raise ValueError("PUBLIC_URL richiede HTTPS o localhost HTTP, senza percorsi")
+# Set by Render itself. Its public traffic always enters through Cloudflare.
+RENDER = os.getenv("RENDER", "").lower() == "true"
 SETUP_KEY = os.getenv("SETUP_KEY", "")
 MCP_ENABLED = os.getenv("MCP_ENABLED", "false").lower() == "true"
 ISSUER = os.getenv("OAUTH_ISSUER", "")
