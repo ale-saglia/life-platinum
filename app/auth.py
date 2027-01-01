@@ -25,7 +25,7 @@ dummy = hasher.hash(secrets.token_urlsafe())
 attempts = defaultdict(deque)
 lock = Lock()
 cookie = "__Host-life" if cfg.SECURE else "life"
-subjects = json.loads(cfg.SUBJECTS)
+subjects = json.loads(cfg.SUBJECTS or "{}")
 jwks = jwt.PyJWKClient(cfg.JWKS, timeout=5) if cfg.ISSUER else None
 
 
