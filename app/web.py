@@ -12,40 +12,41 @@ from fastapi.templating import Jinja2Templates
 from app import auth, config
 from app import schemas as s
 from app.db import transaction
-from app.domain import Board, trophy
+from app.domain import Board
+from app.i18n import context, language
 from app.models import Achievement, Collection, Credential, Installation
 from app.offline import revision
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory="app/templates")
-templates.env.globals.update(
-    rarity={"bronze": "Bronzo", "silver": "Argento", "gold": "Oro", "platinum": "Platino"},
-    states={"locked": "Bloccato", "in_progress": "In corso", "unlocked": "Sbloccato"},
-    events={
-        "progress": "Progresso",
-        "unlock": "Sblocco",
-        "platinum": "Platino",
-        "correction": "Correzione",
-    },
-    icons=dict(
-        zip(
-            get_args(s.Icon),
-            ["Stella", "Vetta", "Musica", "Bussola", "Cuore", "Fulmine", "Coppa", "Luna"],
-            strict=True,
-        )
-    ),
-    nav={
-        "/": "Bacheca",
-        "/collections": "Collezioni",
-        "/achievements": "Trofei",
-        "/history": "Diario",
-        "/settings": "Profilo",
-    },
-)
+
+
+def view_context(lang):
+    ctx = context(lang)
+    t = ctx["t"]
+    return ctx | {
+        "rarity": {k: t[k] for k in get_args(s.Rarity)},
+        "states": {k: t[k] for k in get_args(s.Status)},
+        "icons": {k: t[k] for k in get_args(s.Icon)},
+        "events": {k: t[k] for k in ("progress", "unlock", "platinum", "correction")},
+        "nav": {
+            "/": t["board"],
+            "/collections": t["collections"],
+            "/achievements": t["trophies"],
+            "/history": t["journal"],
+            "/settings": t["profile"],
+        },
+    }
 
 
 def shell_context():
-    return {"shell": True, "q": {}, "a": None, "collection": None, "groups": []}
+    return view_context(None) | {
+        "shell": True,
+        "q": {},
+        "a": None,
+        "collection": None,
+        "groups": [],
+    }
 
 
 def public_files(directory):
@@ -100,7 +101,8 @@ def login(request: Request):
         return templates.TemplateResponse(
             request,
             "login.html",
-            {"setup": not db.get(Installation, 1), "configured": len(config.SETUP_KEY) >= 16},
+            context(language(request))
+            | {"setup": not db.get(Installation, 1), "configured": len(config.SETUP_KEY) >= 16},
         )
 
 
@@ -123,18 +125,18 @@ def page(request: Request):
             user = auth.authenticate(db, request.cookies.get(auth.cookie), session=True)
         except HTTPException:
             return RedirectResponse("/login", 303)
+        request.state.language = user.language
+        ctx = view_context(user.language)
         b = Board(db, user, "web")
 
         def local(ts):
             if isinstance(ts, str):
                 ts = datetime.fromisoformat(ts)
-            return (
-                ts.replace(tzinfo=ZoneInfo("UTC"))
-                .astimezone(ZoneInfo(user.timezone))
-                .strftime("%d/%m/%Y · %H:%M")
-            )
+            local_time = ts.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo(user.timezone))
+            clock = "%H:%M" if user.language == "it" else "%I:%M %p"
+            return ctx["day"](local_time) + " · " + local_time.strftime(clock)
 
-        ctx = {
+        ctx |= {
             "me": b.profile(),
             "today": b.today(),
             "local": local,
@@ -197,7 +199,7 @@ def page(request: Request):
                     edit = path.endswith("/edit")
                     item = b.owned(Achievement, id)
                     ctx["revision"] = revision(item)
-                    a = trophy(item, edit)
+                    a = b.trophy(item, edit)
                     ctx.update(
                         a=a, collection=b.collection(b.owned(Collection, a["collection_id"]))
                     )

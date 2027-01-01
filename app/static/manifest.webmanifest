@@ -1,5 +1,5 @@
 {
-  "name":"Life Platinum","short_name":"Platinum","lang":"it","start_url":"/","scope":"/",
+  "name":"Life Platinum","short_name":"Platinum","start_url":"/","scope":"/",
   "display":"standalone","background_color":"#0b1019","theme_color":"#0b1019",
   "icons":[
     {"src":"/static/icon-192.png","sizes":"192x192","type":"image/png"},

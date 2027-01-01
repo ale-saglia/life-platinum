@@ -1,26 +1,26 @@
 {% extends "base.html" %}
-{% from 'ui.html' import glyph,medal,group,row,journal %}
+{% from 'ui.html' import glyph,medal,group,row,journal with context %}
 {% block content %}
-<div class="between heading"><h1>Bacheca</h1>
-{% if groups %}<a class="button" href="/achievements/new">{{glyph('plus')}} Nuovo trofeo</a>{% else %}<a class="button" href="/collections/new">{{glyph('plus')}} Collezione</a>{% endif %}</div>
+<div class="between heading"><h1>{{t.board}}</h1>
+{% if groups %}<a class="button" href="/achievements/new">{{glyph('plus')}} {{t.newTrophy}}</a>{% else %}<a class="button" href="/collections/new">{{glyph('plus')}} {{t.collection}}</a>{% endif %}</div>
 <section class="hero">
-<div class="eyebrow">Trofei sbloccati</div>
-<div class="score">{{stats.unlocked}} <span>/ {{stats.total}}</span></div>
-<div class="meter"><progress aria-label="Progresso complessivo" max="{{stats.total or 1}}" value="{{stats.unlocked}}"></progress>
+<div class="eyebrow">{{t.unlockedTrophies}}</div>
+<div class="score">{{number(stats.unlocked)}} <span>/ {{number(stats.total)}}</span></div>
+<div class="meter"><progress aria-label="{{t.overallProgress}}" max="{{stats.total or 1}}" value="{{stats.unlocked}}"></progress>
 <b>{{(100*stats.unlocked/(stats.total or 1))|round|int}}%</b></div>
 </section>
 <div class="rarities">
-{% for key,label in rarity.items() %}<a class="card" href="/achievements?rarity={{key}}&status=unlocked">{{medal(key)}}<div><small class="{{key}}">{{label}}</small><strong>{{stats.rarities[key]}}</strong></div></a>{% endfor %}
+{% for key,label in rarity.items() %}<a class="card" href="/achievements?rarity={{key}}&status=unlocked">{{medal(key)}}<div><small class="{{key}}">{{label}}</small><strong>{{number(stats.rarities[key])}}</strong></div></a>{% endfor %}
 </div>
 {% if groups %}
-<div class="between section"><h2>Collezioni</h2><a href="/collections">Tutte →</a></div>
+<div class="between section"><h2>{{t.collections}}</h2><a href="/collections">{{t.all}} →</a></div>
 <div class="groups">{% for c in groups %}{{group(c)}}{% endfor %}</div>
 <div class="split">
-<section><div class="between section"><h2>Prossimi traguardi</h2><a href="/achievements">Catalogo →</a></div>
-<div class="card list">{% for a in upcoming %}{{row(a)}}{% else %}<p class="empty"><a href="/achievements/new">Scegli un nuovo traguardo →</a></p>{% endfor %}</div></section>
-<section><div class="between section"><h2>Ultime conquiste</h2><a href="/history">Diario →</a></div>{{journal(recent,local)}}</section>
+<section><div class="between section"><h2>{{t.nextGoals}}</h2><a href="/achievements">{{t.catalog}} →</a></div>
+<div class="card list">{% for a in upcoming %}{{row(a)}}{% else %}<p class="empty"><a href="/achievements/new">{{t.chooseGoal}} →</a></p>{% endfor %}</div></section>
+<section><div class="between section"><h2>{{t.recentUnlocks}}</h2><a href="/history">{{t.journal}} →</a></div>{{journal(recent,local)}}</section>
 </div>
 {% else %}
-<section class="card welcome"><span class="symbol">{{glyph('compass')}}</span><h2>Quale esperienza vuoi vivere?</h2>
-<p>Raccogli i tuoi traguardi in una collezione, dal primo concerto alla prossima vetta.</p><a href="/collections/new">Crea la prima collezione →</a></section>
+<section class="card welcome"><span class="symbol">{{glyph('compass')}}</span><h2>{{t.experience}}</h2>
+<p>{{t.welcome}}</p><a href="/collections/new">{{t.firstGroup}} →</a></section>
 {% endif %}{% endblock %}

@@ -4,7 +4,8 @@ from typing import Literal
 from pydantic import AwareDatetime, Field, HttpUrl, model_validator
 
 from app import schemas as s
-from app.domain import DEFAULT_COLLECTION, Board, fields, require, stamp
+from app.domain import Board, default_data, fields, require, stamp
+from app.i18n import LANGUAGES
 from app.models import Achievement, Collection, Event, uid
 
 
@@ -46,7 +47,9 @@ class Backup(s.Input):
 
 
 def untouched_default(group):
-    return group.is_default and fields(group, s.CollectionData) == DEFAULT_COLLECTION.model_dump()
+    return group.is_default and any(
+        fields(group, s.CollectionData) == default_data(lang) for lang in LANGUAGES
+    )
 
 
 def export_data(board: Board):
@@ -74,7 +77,7 @@ def restore(b: Board, data: Backup):
         untouched_default(default)
         and not b.db.scalar(b.query(Collection).where(~Collection.is_default).limit(1))
         and not b.db.scalar(b.query(Achievement).limit(1)),
-        "Importazione consentita solo con una bacheca vuota",
+        "emptyBoard",
     )
     defaults = [g for g in data.collections if g.is_default]
     if not defaults:
@@ -83,31 +86,33 @@ def restore(b: Board, data: Backup):
             g
             for g in data.collections
             if "is_default" not in g.model_fields_set
-            and g.name == DEFAULT_COLLECTION.name
+            and g.name == default_data("it")["name"]
             and not g.season
             and not g.archived_at
         ][:1]
     require(
         len(defaults) <= 1 and not any(g.archived_at for g in defaults),
-        "Collezione predefinita non valida",
+        "invalidDefault",
         422,
     )
     if defaults:
         b.db.delete(default)
         b.db.flush()
+    else:
+        default.name = default_data(data.profile.language)["name"]
     for key, value in data.profile.model_dump().items():
         setattr(b.user, key, value)
 
     def insert(model, rows, foreign=None, parents=None):
         ids = {}
         for row in rows:
-            require(row.id not in ids, "Identificativo duplicato", 422)
+            require(row.id not in ids, "duplicateId", 422)
             values = row.model_dump()
             if model is Collection:
                 values["is_default"] = row in defaults
             ids[row.id] = values["id"] = uid()
             if foreign:
-                require(values[foreign] in parents, "Riferimento non valido", 422)
+                require(values[foreign] in parents, "badRef", 422)
                 values[foreign] = parents[values[foreign]]
             for key, v in values.items():
                 if isinstance(v, datetime):
@@ -124,11 +129,11 @@ def restore(b: Board, data: Backup):
         require(
             bool(a.unlocked_at) == bool(a.achieved_on)
             and (a.progress == 0 if not a.target else a.progress < a.target or a.unlocked_at),
-            "Stato del trofeo incoerente",
+            "badState",
             422,
         )
         if a.rarity == "platinum" and not a.archived_at:
-            require(a.collection_id not in platinum, "Platino duplicato", 422)
+            require(a.collection_id not in platinum, "duplicatePlatinum", 422)
             platinum.add(a.collection_id)
     trophies = insert(Achievement, data.achievements, "collection_id", groups)
     insert(Event, data.history, "achievement_id", trophies)
@@ -141,7 +146,7 @@ class GoalCollection(s.CollectionData):
     @model_validator(mode="after")
     def unique_platinum(self):
         if sum(item.rarity == "platinum" for item in self.achievements) > 1:
-            raise ValueError("È ammesso un solo platino per collezione")
+            raise ValueError("onePlatinum")
         return self
 
 
@@ -173,7 +178,7 @@ def import_goals(board: Board, data: Goals):
     )
     for group in data.collections:
         attributes = fields(group, s.CollectionData)
-        if can_reuse and attributes == DEFAULT_COLLECTION.model_dump():
+        if can_reuse and attributes == fields(default, s.CollectionData):
             group_id = default.id
             can_reuse = False
         else:

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'ui.html' import journal,pager %}
+{% from 'ui.html' import journal,pager with context %}
 {% block width %}narrow{% endblock %}
-{% block content %}<div class="between heading"><h1>Diario</h1><a href="/history{{'' if q else '?unlocks_only=true'}}">{{'Tutte le attività' if q else 'Solo sblocchi'}}</a></div>
+{% block content %}<div class="between heading"><h1>{{t.journal}}</h1><a href="/history{{'' if q else '?unlocks_only=true'}}">{{t.allActivity if q else t.onlyUnlocks}}</a></div>
 {{journal(page['items'],local,true)}}{{pager(page,request)}}{% endblock %}

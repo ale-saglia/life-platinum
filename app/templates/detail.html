@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% from 'ui.html' import glyph,journal %}
+{% from 'ui.html' import glyph,journal with context %}
 {% block width %}narrow{% endblock %}
 {% block content %}
-{% from '_activity.html' import activity %}
+{% from '_activity.html' import activity with context %}
 <a href="/achievements?collection_id={{collection.id}}">← {{collection.name}}</a>
 <section class="card feature">
 <div class="between"><span class="symbol {{a.rarity}}">{{glyph(a.icon)}}</span><span class="{{a.rarity}}">{{rarity[a.rarity]}} · {{states[a.status]}}</span></div>
 <h1>{{a.title}}</h1><p>{{a.description}}</p><b>{{a.criterion}}</b>
-{% if a.target %}<p>{{a.progress}} / {{a.target}}</p><progress aria-label="Progresso" max="{{a.target}}" value="{{a.progress}}"></progress>{% endif %}
-{% if a.achieved_on %}<p>Conquistato il {{a.achieved_on.strftime('%d/%m/%Y')}}</p>{% endif %}
-{% if not collection.archived_at %}<a href="/achievements/{{a.id}}/edit">{{'Rivela e modifica il segreto' if a.masked else 'Modifica trofeo'}} →</a>{% endif %}
+{% if a.target %}<p>{{number(a.progress)}} / {{number(a.target)}}</p><progress aria-label="{{t.progress}}" max="{{a.target}}" value="{{a.progress}}"></progress>{% endif %}
+{% if a.achieved_on %}<p>{{t.achieved}} {{day(a.achieved_on)}}</p>{% endif %}
+{% if not collection.archived_at %}<a href="/achievements/{{a.id}}/edit">{{t.reveal if a.masked else t.editTrophy}} →</a>{% endif %}
 </section>
-{% if collection.archived_at or a.archived_at %}<p>In archivio</p>
+{% if collection.archived_at or a.archived_at %}<p>{{t.inArchive}}</p>
 {% else %}
-{% if not a.unlocked_at and a.rarity!='platinum' %}<details class="card" open><summary>{{'Avanzamento' if a.target else 'Conferma sblocco'}}</summary>{{activity(a,today)}}</details>{% endif %}
-<details class="card"><summary>Correggi un errore</summary>{{activity(a,today,true)}}</details>
+{% if not a.unlocked_at and a.rarity!='platinum' %}<details class="card" open><summary>{{t.advance if a.target else t.confirmUnlock}}</summary>{{activity(a,today)}}</details>{% endif %}
+<details class="card"><summary>{{t.correct}}</summary>{{activity(a,today,true)}}</details>
 {% endif %}
-<h2>Attività recenti</h2>{{journal(recent,local,true)}}<p><a href="/history?achievement_id={{a.id}}">Storico completo →</a></p>
+<h2>{{t.recent}}</h2>{{journal(recent,local,true)}}<p><a href="/history?achievement_id={{a.id}}">{{t.fullHistory}} →</a></p>
 {% endblock %}

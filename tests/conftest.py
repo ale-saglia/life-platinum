@@ -50,7 +50,9 @@ def api(client):
             conn.execute(table.delete())
     auth.attempts.clear()
     client.cookies.clear()
-    r = client.post("/api/v1/setup", json=account("primo") | {"setup_key": config.SETUP_KEY})
+    r = client.post(
+        "/api/v1/setup", json=account("primo") | {"setup_key": config.SETUP_KEY, "language": "it"}
+    )
     assert r.status_code == 200, r.text
     return client
 

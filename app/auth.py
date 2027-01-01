@@ -18,7 +18,8 @@ from sqlalchemy import delete, select
 from app import config as cfg
 from app import schemas as s
 from app.db import transaction
-from app.domain import DEFAULT_COLLECTION, Board, require, stamp
+from app.domain import Board, default_data, require, stamp
+from app.i18n import language
 from app.models import Collection, Credential, Installation, User, now
 
 router = APIRouter(prefix="/api/v1", tags=["Account"])
@@ -63,7 +64,7 @@ def throttle(request, login=""):
             q = attempts.get(key, ())
             while q and q[0] < t - 60:
                 q.popleft()
-            require(len(q) < limit, "Troppi tentativi. Riprova tra un minuto", 429)
+            require(len(q) < limit, "tooMany", 429)
         for key in limits:
             attempts[key].append(t)
 
@@ -76,8 +77,8 @@ def verify(user, password):
     try:
         hasher.verify(user.password_hash if user else dummy, password)
     except VerifyMismatchError:
-        raise HTTPException(401, "Credenziali non valide")
-    require(user, "Credenziali non valide", 401)
+        raise HTTPException(401, "credentials")
+    require(user, "credentials", 401)
 
 
 def oauth(token):
@@ -92,14 +93,14 @@ def oauth(token):
             options={"require": ["exp", "iat", "sub", "scope"]},
         )
         scopes = claims["scope"].split()
-        require("life:read" in scopes, "Scope life:read richiesto", 403)
+        require("life:read" in scopes, "readRequired", 403)
         return subjects[claims["sub"]], "write" if "life:write" in scopes else "read"
     except (jwt.PyJWTError, KeyError, ValueError, TypeError, AttributeError):
-        raise HTTPException(401, "Accesso OAuth non valido")
+        raise HTTPException(401, "oauth")
 
 
 def authenticate(db, token, session=False, write=False, mcp=False):
-    require(token, "Autenticazione richiesta", 401)
+    require(token, "authRequired", 401)
     if mcp and jwks and not token.startswith("lp_"):
         owner, scope = oauth(token)
     else:
@@ -107,13 +108,11 @@ def authenticate(db, token, session=False, write=False, mcp=False):
             Credential.digest == digest(token), Credential.expires_at > now()
         )
         cred = db.scalar(stmt)
-        require(
-            cred and (cred.scope == "session") == session, "Credenziali scadute o non valide", 401
-        )
+        require(cred and (cred.scope == "session") == session, "expired", 401)
         owner, scope = cred.owner_id, cred.scope
-    require(not write or scope != "read", "Token di sola lettura", 403)
+    require(not write or scope != "read", "readOnly", 403)
     user = db.get(User, owner, with_for_update=write)
-    require(user, "Account non disponibile", 401)
+    require(user, "noAccount", 401)
     return user
 
 
@@ -126,7 +125,7 @@ def csrf(request):
     require(
         request.headers.get("x-life-csrf") == "1"
         and request.headers.get("origin", cfg.ORIGIN) == cfg.ORIGIN,
-        "Origine o intestazione CSRF non valida",
+        "csrf",
         403,
     )
 
@@ -144,10 +143,9 @@ def current(
         user = authenticate(
             db, session_cookie if session else (token.credentials if token else ""), session, write
         )
+        request.state.language = user.language
         expected = request.headers.get("x-life-account")
-        require(
-            expected is None or expected == user.id, "Account cambiato. Ricarica la pagina.", 403
-        )
+        require(expected is None or expected == user.id, "accountChanged", 403)
         yield Board(db, user, "web" if session else "api")
 
 
@@ -155,7 +153,7 @@ Current = Annotated[Board, Depends(current, scope="function")]
 
 
 def interactive(board: Current):
-    require(board.source == "web", "Accedi dalla PWA", 403)
+    require(board.source == "web", "signInWeb", 403)
     return board
 
 
@@ -184,17 +182,18 @@ def login_response(db, user, response):
     return Board(db, user, "web").profile()
 
 
-def create(db, data, admin=False):
+def create(db, data, admin=False, *, lang="it"):
     user = User(
+        language=data.language or lang,
         login=data.login.lower(),
         display_name=data.display_name.strip(),
         admin=admin,
         password_hash=hasher.hash(data.password),
     )
-    require(user.display_name, "Nome obbligatorio", 422)
+    require(user.display_name, "nameRequired", 422)
     db.add(user)
     db.flush()
-    db.add(Collection(owner_id=user.id, is_default=True, **DEFAULT_COLLECTION.model_dump()))
+    db.add(Collection(owner_id=user.id, is_default=True, **default_data(user.language)))
     db.flush()
     return user
 
@@ -207,13 +206,13 @@ def setup(request: Request, data: s.Setup, response: Response):
     require(
         len(cfg.SETUP_KEY) >= 16
         and secrets.compare_digest(digest(data.setup_key), digest(cfg.SETUP_KEY)),
-        "Codice di configurazione non valido",
+        "invalidSetup",
         403,
     )
     with transaction(True) as db:
-        require(not db.get(Installation, 1), "Configurazione già completata")
+        require(not db.get(Installation, 1), "configured")
         db.add(Installation(id=1))
-        return login_response(db, create(db, data, True), response)
+        return login_response(db, create(db, data, True, lang=language(request)), response)
 
 
 @router.post("/login")
@@ -234,15 +233,15 @@ def profile(b: Current) -> s.ProfileView:
 
 @router.patch("/me")
 def preferences(b: Web, data: s.Profile):
-    for k, v in data.model_dump().items():
+    for k, v in data.model_dump(exclude_unset=True).items():
         setattr(b.user, k, v)
     return b.profile()
 
 
 @router.post("/users")
 def add_user(b: Web, data: s.Account):
-    require(b.user.admin, "Richiesto amministratore", 403)
-    return {"id": create(b.db, data).id}
+    require(b.user.admin, "adminRequired", 403)
+    return {"id": create(b.db, data, lang=b.user.language).id}
 
 
 @router.post("/logout")

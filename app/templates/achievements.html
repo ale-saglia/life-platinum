@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% from 'ui.html' import glyph,row,pager %}
+{% from 'ui.html' import glyph,row,pager with context %}
 {% block content %}
-<div class="between heading"><h1>{{collection.name if collection else 'Trofei'}}</h1>
-{% if groups|rejectattr('archived_at')|list %}<a class="button" href="/achievements/new{% if collection and not collection.archived_at %}?collection_id={{collection.id}}{% endif %}">{{glyph('plus')}} Nuovo trofeo</a>{% else %}<a class="button" href="/collections/new">Crea collezione</a>{% endif %}</div>
-{% if collection %}<div class="card"><div class="between"><b>{{collection.completed}} / {{collection.required}} obbligatori</b><a href="/collections/{{collection.id}}/edit">Modifica collezione</a></div>
-<progress aria-label="Progresso della collezione" max="{{collection.required or 1}}" value="{{collection.completed}}"></progress><p>{{collection.description}}</p></div>{% endif %}
+<div class="between heading"><h1>{{collection.name if collection else t.trophies}}</h1>
+{% if groups|rejectattr('archived_at')|list %}<a class="button" href="/achievements/new{% if collection and not collection.archived_at %}?collection_id={{collection.id}}{% endif %}">{{glyph('plus')}} {{t.newTrophy}}</a>{% else %}<a class="button" href="/collections/new">{{t.createCollection}}</a>{% endif %}</div>
+{% if collection %}<div class="card"><div class="between"><b>{{number(collection.completed)}} / {{number(collection.required)}} {{t.required}}</b><a href="/collections/{{collection.id}}/edit">{{t.editCollection}}</a></div>
+<progress aria-label="{{t.collectionProgress}}" max="{{collection.required or 1}}" value="{{collection.completed}}"></progress><p>{{collection.description}}</p></div>{% endif %}
 <form class="filters" method="get">
-<input type="search" name="q" placeholder="Cerca trofei…" aria-label="Cerca trofei" value="{{q.q}}" maxlength="100">
-<select name="collection_id" aria-label="Collezione"><option value="">Collezioni</option>{% for g in groups %}<option value="{{g.id}}" {% if q.collection_id==g.id %}selected{% endif %}>{{g.name}}</option>{% endfor %}</select>
-{% for field,label,options in [('season','Campagne',stats.seasons),('rarity','Rarità',rarity),('status','Stato',states)] %}
+<input type="search" name="q" placeholder="{{t.searchPrompt}}" aria-label="{{t.search}}" value="{{q.q}}" maxlength="100">
+<select name="collection_id" aria-label="{{t.collection}}"><option value="">{{t.collections}}</option>{% for g in groups %}<option value="{{g.id}}" {% if q.collection_id==g.id %}selected{% endif %}>{{g.name}}</option>{% endfor %}</select>
+{% for field,label,options in [('season',t.seasons,stats.seasons),('rarity',t.rarity,rarity),('status',t.status,states)] %}
 <select name="{{field}}" aria-label="{{label}}"><option value="">{{label}}</option>
 {% for k,v in options.items() %}<option value="{{k}}" {% if q[field]==k %}selected{% endif %}>{{k if field=='season' else v}}</option>{% endfor %}</select>{% endfor %}
-<label class="check"><input type="checkbox" name="archived" value="true" {% if q.archived=='true' %}checked{% endif %}>Archivio</label>
-<button>Filtra</button><a href="/achievements">Azzera</a></form>
-<div class="card list">{% for a in page['items'] %}{{row(a)}}{% else %}<p class="empty">Nessun trofeo in questa vista.</p>{% endfor %}</div>
+<label class="check"><input type="checkbox" name="archived" value="true" {% if q.archived=='true' %}checked{% endif %}>{{t.archive}}</label>
+<button>{{t.filter}}</button><a href="/achievements">{{t.reset}}</a></form>
+<div class="card list">{% for a in page['items'] %}{{row(a)}}{% else %}<p class="empty">{{t.emptyTrophies}}</p>{% endfor %}</div>
 {{pager(page,request)}}{% endblock %}

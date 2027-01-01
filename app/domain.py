@@ -8,14 +8,17 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import schemas as s
+from app.i18n import CATALOGS
 from app.models import Achievement as A
 from app.models import Collection as C
 from app.models import Event, User, now
 
-DEFAULT_COLLECTION = s.CollectionData(name="Non categorizzati", icon="star")
+
+def default_data(lang):
+    return s.CollectionData(name=CATALOGS[lang]["uncategorized"], icon="star").model_dump()
 
 
-def require(condition, message="Operazione non valida", code=409):
+def require(condition, message="invalidAction", code=409):
     if not condition:
         raise HTTPException(code, message)
 
@@ -34,25 +37,6 @@ def secret(a):
 
 def status(a):
     return "unlocked" if a.unlocked_at else "in_progress" if a.progress else "locked"
-
-
-def trophy(a, reveal=False):
-    data = fields(a, s.Trophy)
-    masked = bool(secret(a) and not reveal)
-    if masked:
-        data.update(
-            title="Trofeo segreto", description="", criterion="Contenuto nascosto", icon="moon"
-        )
-    return dict(
-        data,
-        id=a.id,
-        masked=masked,
-        progress=a.progress,
-        status=status(a),
-        archived_at=stamp(a.archived_at),
-        unlocked_at=stamp(a.unlocked_at),
-        achieved_on=a.achieved_on,
-    )
 
 
 def paginate(db, stmt, f, serialize):
@@ -82,6 +66,25 @@ class Board:
         self.source = source
         self.owner = user.id
 
+    def trophy(self, a, reveal=False):
+        data = fields(a, s.Trophy)
+        masked = bool(secret(a) and not reveal)
+        if masked:
+            t = CATALOGS[self.user.language]
+            data.update(
+                title=t["secretTitle"], description="", criterion=t["secretContent"], icon="moon"
+            )
+        return dict(
+            data,
+            id=a.id,
+            masked=masked,
+            progress=a.progress,
+            status=status(a),
+            archived_at=stamp(a.archived_at),
+            unlocked_at=stamp(a.unlocked_at),
+            achieved_on=a.achieved_on,
+        )
+
     def today(self):
         return datetime.now(ZoneInfo(self.user.timezone)).date()
 
@@ -98,7 +101,7 @@ class Board:
 
     def owned(self, model, id):
         obj = self.db.scalar(self.query(model).where(model.id == id))
-        require(obj is not None, "Elemento non trovato", 404)
+        require(obj is not None, "missing", 404)
         return obj
 
     def default_collection(self):
@@ -137,7 +140,7 @@ class Board:
     def save_collection(self, data, id=None):
         c = self.owned(C, id) if id else C(owner_id=self.owner)
         if id and c.is_default:
-            require(not data.archived, "La collezione predefinita deve restare attiva")
+            require(not data.archived, "defaultActive")
         self.apply(c, s.CollectionData, data, id)
         c.season = c.season or None
         self.platinum(c)
@@ -189,7 +192,7 @@ class Board:
                 ),
             )
         return paginate(
-            self.db, stmt.order_by(A.created_at.desc(), A.id), f, lambda row: trophy(row[0])
+            self.db, stmt.order_by(A.created_at.desc(), A.id), f, lambda row: self.trophy(row[0])
         )
 
     def save_achievement(self, data, id=None):
@@ -197,16 +200,16 @@ class Board:
         if not id and data.collection_id is None:
             data = data.model_copy(update={"collection_id": self.default_collection().id})
         c = self.owned(C, a.collection_id if id else data.collection_id)
-        require(not c.archived_at, "Ripristina prima la collezione")
+        require(not c.archived_at, "restoreGroup")
         if id:
             require(
                 not (secret(a) and data.hidden is False),
-                "Il segreto resta nascosto fino allo sblocco",
+                "keepSecret",
             )
             if data.rarity:
                 require(
                     (a.rarity == "platinum") == (data.rarity == "platinum"),
-                    "Il ruolo del platino è fisso",
+                    "fixedPlatinum",
                 )
         self.apply(a, s.Trophy, data, id)
         if not a.archived_at and a.rarity == "platinum":
@@ -216,13 +219,13 @@ class Board:
                         A.collection_id == c.id, A.id != a.id, A.rarity == "platinum"
                     )
                 ),
-                "Esiste già un platino attivo",
+                "oneActive",
             )
         if a.target and not a.unlocked_at and a.progress >= a.target:
             self.unlock(a, self.today())
             self.event(a, "unlock", a.achieved_on)
         self.platinum(c)
-        return trophy(a)
+        return self.trophy(a)
 
     def unlock(self, a, day):
         a.unlocked_at = now()
@@ -269,17 +272,15 @@ class Board:
             self.query(Event).where(Event.idempotency_key == data.idempotency_key)
         )
         if previous:
-            require(previous.fingerprint == fingerprint, "Chiave già usata per un'altra operazione")
-            return trophy(a)
+            require(previous.fingerprint == fingerprint, "usedKey")
+            return self.trophy(a)
         c = self.owned(C, a.collection_id)
-        require(not (c.archived_at or a.archived_at), "Elemento archiviato")
+        require(not (c.archived_at or a.archived_at), "itemArchived")
         day = data.occurred_on or self.today()
-        require(day <= self.today(), "La data non può essere futura", 422)
+        require(day <= self.today(), "future", 422)
         if isinstance(data, s.Correction):
-            require(a.target or data.value <= 1, "Usa 0 o 1 per un trofeo manuale", 422)
-            require(
-                a.rarity != "platinum" or data.value == 0, "Il platino si sblocca automaticamente"
-            )
+            require(a.target or data.value <= 1, "manualValue", 422)
+            require(a.rarity != "platinum" or data.value == 0, "autoPlatinum")
             if a.target:
                 a.progress = data.value
             if data.value >= (a.target or 1):
@@ -288,27 +289,23 @@ class Board:
                 a.unlocked_at = a.achieved_on = None
             kind = "correction"
         else:
-            require(not a.unlocked_at, "Trofeo già sbloccato")
-            require(a.rarity != "platinum", "Il platino si sblocca automaticamente")
+            require(not a.unlocked_at, "alreadyUnlocked")
+            require(a.rarity != "platinum", "autoPlatinum")
             if isinstance(data, s.Progress):
-                require(a.target, "Questo trofeo è manuale")
+                require(a.target, "isManual")
                 value = data.value if data.value is not None else a.progress + data.delta
-                require(
-                    a.progress < value <= 1_000_000_000, "Aumenta il valore o usa una correzione"
-                )
+                require(a.progress < value <= 1_000_000_000, "increase")
                 a.progress = value
                 if value >= a.target:
                     self.unlock(a, day)
             else:
-                require(not a.target, "Registra un avanzamento per questo trofeo")
+                require(not a.target, "recordProgress")
                 self.unlock(a, day)
             kind = "unlock" if a.unlocked_at else "progress"
         self.event(a, kind, day, data, fingerprint)
         self.platinum(c)
-        require(
-            a.rarity != "platinum" or not a.unlocked_at, "Correggi prima i requisiti del platino"
-        )
-        return trophy(a)
+        require(a.rarity != "platinum" or not a.unlocked_at, "fixRequirements")
+        return self.trophy(a)
 
     def history(self, f: s.HistoryFilter):
         stmt = (
@@ -328,9 +325,9 @@ class Board:
             return {
                 "id": e.id,
                 "achievement_id": a.id,
-                "title": trophy(a)["title"],
+                "title": self.trophy(a)["title"],
                 "rarity": a.rarity,
-                "icon": trophy(a)["icon"],
+                "icon": self.trophy(a)["icon"],
                 "event_type": e.event_type,
                 "value": e.value,
                 "created_at": stamp(e.created_at),

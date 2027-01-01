@@ -1,7 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -13,6 +13,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from app import api, auth, mcp, offline, web
 from app import config as cfg
 from app.db import transaction
+from app.i18n import CATALOGS, language
 
 logging.getLogger("mcp").setLevel(logging.CRITICAL)
 
@@ -31,7 +32,7 @@ class Guard:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         if Headers(scope=scope).get("host") != cfg.HOST and scope["path"] != "/health":
-            return await JSONResponse({"detail": "Host non valido"}, 400)(scope, receive, send)
+            return await problem(Request(scope), "invalidHost", 400)(scope, receive, send)
 
         async def secured(message):
             if message["type"] == "http.response.start":
@@ -58,9 +59,7 @@ class Guard:
                     return
                 body.extend(msg.get("body", b""))
                 if len(body) > limit:
-                    return await JSONResponse({"detail": "Richiesta troppo grande"}, 413)(
-                        scope, receive, secured
-                    )
+                    return await problem(Request(scope), "tooLarge", 413)(scope, receive, secured)
                 if not msg.get("more_body"):
                     break
             original = receive
@@ -83,23 +82,36 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
-    description="Bearer personale per la bacheca, oppure cookie HttpOnly con X-Life-CSRF: 1 sulle mutazioni. Gestione account, segreti e backup solo via sessione.",
+    description="Use a personal bearer token or a session cookie with X-Life-CSRF: 1 for writes. Account management, secret editing and backups require a browser session.",
 )
 app.add_middleware(Guard)
 
 
+def problem(request, code, status, field=None):
+    t = CATALOGS[language(request)]
+    detail = t.get(code, t["invalid"])
+    if field and field in t:
+        detail = f"{t[field]} · {detail}"
+    return JSONResponse({"detail": detail, "code": code}, status)
+
+
+@app.exception_handler(HTTPException)
+async def failed(request: Request, exc):
+    return problem(request, exc.detail, exc.status_code)
+
+
 @app.exception_handler(IntegrityError)
 async def conflict(request: Request, exc):
-    return JSONResponse({"detail": "Valore duplicato o riferimento non valido"}, 409)
+    return problem(request, "duplicate", 409)
 
 
 @app.exception_handler(RequestValidationError)
 @app.exception_handler(ValidationError)
 async def invalid(request: Request, exc):
     error = exc.errors()[0]
-    loc = ".".join(map(str, error["loc"]))
-    msg = error["msg"] if error["type"] == "value_error" else "Controlla i dati inseriti"
-    return JSONResponse({"detail": f"{loc} · {msg}"}, 422)
+    field = error["loc"][-1] if error["loc"] else None
+    code = str(error.get("ctx", {}).get("error", "invalid"))
+    return problem(request, code if code in CATALOGS["en"] else "invalid", 422, field)
 
 
 @app.get("/health", include_in_schema=False)

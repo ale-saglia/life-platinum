@@ -3,16 +3,26 @@
 // makes the browser install a new worker with its own cache.
 const publicVersion = '__PUBLIC_VERSION__';
 const versioned = name => '/static/' + name + '?v=' + publicVersion;
-importScripts(versioned('sync.js'));
-const cacheName = 'life-public-' + publicVersion;
+importScripts(versioned('i18n.js'),versioned('sync.js'));
+const {cacheName} = Locale;
 const shell = '/offline';
-const assets = [shell, ...['app.css','app.js','sync.js','offline.js','local-view.js'].map(versioned),
-  '/static/offline.html', '/static/mark.svg', '/static/range.svg',
+const assets = [shell, ...['i18n.js','app.css','app.js','sync.js','offline.js','local-view.js'].map(versioned),
+  '/static/mark.svg', '/static/range.svg',
   '/static/icon-192.png', '/static/icon-512.png', '/static/manifest.webmanifest'];
 
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(cacheName);
   await cache.addAll(assets.map(path => new Request(path,{credentials:'omit',cache:'reload'})));
+  const state = await LifeSync.current().catch(() => null);
+  if (state) await Locale.catalog(state.board.language || 'it');
+  // Keep every language this device could already show offline.
+  for (const key of await caches.keys()) {
+    if (!key.startsWith('life-public-')) continue;
+    for (const {url} of await (await caches.open(key)).keys()) {
+      const lang = new URL(url).pathname.match(/^\/static\/locales\/(\w+)\.json$/)?.[1];
+      if (lang) await Locale.catalog(lang);
+    }
+  }
   await self.skipWaiting();
 })()));
 
@@ -45,7 +55,7 @@ async function navigate(request) {
   } catch {
     // Network failure, timeout or unreachable host.
   } finally { clearTimeout(timer); }
-  return (await openShell()) || (await caches.open(cacheName)).match('/static/offline.html');
+  return (await openShell()) || Response.error();
 }
 
 self.addEventListener('fetch', event => {

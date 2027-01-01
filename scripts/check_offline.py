@@ -1,6 +1,7 @@
 """Run a real browser against a disposable local instance. No deployment data is used."""
 
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -21,7 +22,8 @@ TRACES = ROOT / "test-results"
 TIMEOUT = 30
 LOGIN = "offline-test"
 
-READY = "() => document.readyState === 'complete'"
+# The app has loaded its texts and, in the offline shell, filled them in.
+READY = "() => document.readyState === 'complete' && typeof t !== 'undefined' && !!t && !document.body.hidden"
 
 # Control the exact moment of a lost response or a slow snapshot. Replay from the
 # worker would bypass these hooks, so these scenarios turn off background sync.
@@ -116,7 +118,7 @@ class Driver:
         self.visit("/login")
         self.fill("login", LOGIN)
         self.fill("password", password)
-        self.press("Accedi")
+        self.press("Sign in")
         self.page.get_by_role("heading", name="Bacheca").wait_for()
         self.until(READY)
 
@@ -128,53 +130,92 @@ def offline_board(d, key, password, server):
     d.fill("display_name", "Offline test")
     d.fill("setup_key", key)
     d.fill("password", password)
-    d.press("Crea account")
+    d.press("Create account")
     d.until("() => !!document.body.dataset.account")
     d.until("() => navigator.serviceWorker.ready.then(Boolean)")
+    d.visit("/achievements/new")
+    assert page.locator("select[name=collection_id] option:checked").inner_text() == "Uncategorized"
+    title = "English trophy [[board]]"
+    d.fill("title", title)
+    d.fill("criterion", "Walk a thousand miles")
+    page.locator('select[name="type"]').select_option("count")
+    d.fill("target", "1000")
+    d.press("Save trophy")
+    d.text("0 / 1,000")
+    english_path = d.until("() => location.pathname")
+    assert re.fullmatch(r"/achievements/[0-9a-f-]{36}", english_path), english_path
     d.online("/settings")
-    d.press("Attiva offline")
-    d.text("Disattiva e rimuovi la copia")
+    d.press("Enable offline access")
+    d.text("Disable and remove copy")
+    page.context.set_offline(True)
+    d.visit(english_path)
+    page.get_by_role("button", name="Add progress").wait_for()
+    d.text("0 / 1,000")
+    assert page.locator("html").get_attribute("lang") == "en"
+    assert not page.evaluate("caches.match('/static/locales/it.json').then(Boolean)")
+    page.context.set_offline(False)
+    d.online("/settings")
+    page.locator('form[data-api="/me"] select[name=language]').select_option("it")
+    d.press("Save preferences")
+    d.until("() => document.documentElement.lang === 'it'")
+    d.until(READY)
+    # The notice hides itself after a moment, so check only that it was shown.
+    page.locator("#toast", has_text="Operazione completata").wait_for(state="attached")
     cached = page.evaluate("""async () => (await Promise.all((await caches.keys()).map(async key =>
         (await (await caches.open(key)).keys()).map(r=>new URL(r.url).pathname)))).flat()""")
     assert "/offline" in cached and all(p.startswith("/static/") or p == "/offline" for p in cached)
 
     page.context.set_offline(True)
+    d.visit(english_path)
+    d.text("0 / 1.000")
+    assert page.locator("h1:visible").inner_text() == title
+    d.fill("delta", "20")
+    d.fill("occurred_on", "2024-12-17")
+    d.queue("Aggiungi progresso", 1)
+    page.locator("#pending").wait_for()
     d.visit("/")
     page.locator("#local-view .hero").wait_for()
     d.visit("/collections/new")
     d.fill("name", "Offline collection")
-    d.queue("Salva collezione", 1)
+    d.queue("Salva collezione", 2)
     page.get_by_role("link", name="Offline collection").click()
     page.get_by_role("link", name="Nuovo trofeo").click()
     d.fill("title", "Offline route")
     d.fill("criterion", "Visit three lakes")
     page.locator('select[name="type"]').select_option("count")
     d.fill("target", "3")
-    d.queue("Salva trofeo", 2)
+    d.queue("Salva trofeo", 3)
     page.locator(".row", has_text="Offline route").click()
     d.fill("delta", "2")
-    d.queue("Aggiungi progresso", 3)
+    d.queue("Aggiungi progresso", 4)
     page.reload()
     page.locator(".row", has_text="2 / 3").wait_for()
     page.locator(".row", has_text="Offline route").click()
     page.locator('input[name="delta"]').first.wait_for()
-    d.queue("Aggiungi progresso", 4)
+    d.queue("Aggiungi progresso", 5)
     d.visit("/achievements/new")
     d.fill("title", "Offline manual")
     d.fill("criterion", "Sing on stage")
-    d.queue("Salva trofeo", 5)
+    d.queue("Salva trofeo", 6)
     page.locator(".row", has_text="Offline manual").click()
     page.locator('[name="confirmed"]').first.check()
-    d.queue("Sblocca trofeo", 6)
-    d.until("() => document.querySelector('#pending').childElementCount === 7")
+    d.queue("Sblocca trofeo", 7)
+    d.until("() => document.querySelector('#pending').childElementCount === 8")
     page.set_viewport_size({"width": 1280, "height": 920})
     d.visit("/")
     page.locator("#local-view .hero").wait_for()
     page.context.set_offline(False)
 
     board = d.synchronized()
-    assert board["stats"]["unlocked"] == 2 and len(board["history"]) == 3, board["stats"]
-    assert len(board["collections"]) == 2 and len(board["achievements"]) == 2
+    assert board["stats"]["unlocked"] == 2 and len(board["history"]) == 4, board["stats"]
+    assert len(board["collections"]) == 2 and len(board["achievements"]) == 3
+    assert board["language"] == "it"
+    saved = next(a for a in board["achievements"] if a["title"] == title)
+    assert saved["progress"] == 20
+    assert sum(e["achievement_id"] == saved["id"] for e in board["history"]) == 1
+    d.visit(english_path)
+    d.text("20 / 1.000")
+    assert "17/12/2024" in page.inner_text("body")
     # The browser still has connectivity while the application process stalls.
     server.send_signal(signal.SIGSTOP)
     try:
@@ -194,6 +235,7 @@ def offline_board(d, key, password, server):
     rename(d, path, "Remote name")
     page.context.set_offline(False)
     page.locator(".conflict", has_text="Remote name").wait_for()
+    d.text("Questo elemento è cambiato sul server. Controlla la versione aggiornata.")
     d.press("Applica la mia modifica")
     board = d.synchronized()
     assert next(a for a in board["achievements"] if a["target"] == 3)["title"] == "Local name"
@@ -205,10 +247,11 @@ def offline_board(d, key, password, server):
     assert page.evaluate("async () => !(await LifeSync.current())")
     page.context.set_offline(True)
     d.visit("/")
-    d.text("Accedi online")
+    d.text("Sign in online")
     assert "Offline route" not in page.inner_text("body")
     page.context.set_offline(False)
     d.sign_in(password)
+    assert page.locator("html").get_attribute("lang") == "it"
 
 
 def rename(d, path, title):
@@ -311,7 +354,7 @@ def recovery(d, password, files):
 
 
 def check(browser, name, base, scenario, *args, script=None):
-    context = browser.new_context(viewport={"width": 390, "height": 844})
+    context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844})
     context.tracing.start(screenshots=True, snapshots=True, sources=True)
     if script:
         context.add_init_script(f"(() => {{{script}}})()")

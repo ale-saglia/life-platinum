@@ -1,69 +1,63 @@
-# Contratto HTTP v1
+# HTTP API v1
 
-Lo schema generato è disponibile in [OpenAPI](http://localhost:8000/openapi.json). Tutte le operazioni qui sotto usano il prefisso `/api/v1`. I body sono JSON. Le risposte d'errore contengono `detail`. Codici principali: 401 autenticazione, 403 permesso o CSRF, 404 risorsa assente o altrui, 409 conflitto, 413 dimensione, 422 dati non validi, 429 frequenza.
+See the generated [OpenAPI schema](http://localhost:8000/openapi.json). Prefix all paths below with `/api/v1`. Bodies are JSON. Application errors include a localized `detail` and a language-independent `code`. Use HTTP status codes for authentication (401), permission or CSRF failures (403), unavailable or unowned resources (404), conflicts (409), stale revisions (412), oversized bodies (413), validation (422) and rate limits (429).
 
-## Identità
+## Identity
 
-In Profilo → Token API e MCP crea un token personale. Copialo una volta in un gestore di segreti. `read` consente la lettura ordinaria, `write` aggiunge le mutazioni della bacheca. I token durano da 1 a 365 giorni e sono revocabili. Il backend determina sempre il proprietario. L'API è utilizzabile anche senza cookie e senza HTML per futuri client nativi. Prima di distribuirli andrà definito il flusso di accesso nativo, per esempio OIDC con PKCE.
+Create a personal token in **Profile → API and MCP tokens**. Save it immediately in a secret manager. A read token allows ordinary queries. A write token adds board changes. Tokens last 1 to 365 days and can be revoked. The server determines ownership. Future native clients can use the JSON API without cookies or HTML and will need an appropriate login flow such as OIDC with PKCE.
 
-La PWA usa `POST /setup` una sola volta, poi `POST /login` con `login` e `password`. Ogni mutazione con cookie, inclusi setup e login, richiede l'header `X-Life-CSRF: 1` e un'origine coerente quando presente. La sessione dura 30 giorni. Le operazioni private richiedono una sessione browser, anche se si dispone di un bearer di scrittura.
+The PWA calls `POST /setup` once, then `POST /login` with `login` and `password`. Cookie-based writes, including setup and login, require `X-Life-CSRF: 1` and a matching Origin when supplied. Browser sessions last 30 days. Private operations require an interactive session even when a write token is available.
 
-| Percorso | Operazione |
+| Path | Operation |
 | --- | --- |
-| `GET /me` | Identità corrente |
-| `PATCH /me`, `DELETE /me` | Preferenze o eliminazione con password e conferma ELIMINA |
-| `POST /users` | Nuovo account, solo amministratore |
-| `POST /password`, `POST /logout` | Cambio password o uscita |
-| `POST /tokens`, `GET /credentials`, `DELETE /credentials/{id}` | Emissione e revoca delle credenziali locali |
-| `GET /achievements/{id}/manage` | Vista esplicita con spoiler |
-| `GET /export`, `POST /import` | Portabilità privata |
+| `GET /me` | Current profile |
+| `PATCH /me`, `DELETE /me` | Update preferences or delete with password and the literal confirmation `ELIMINA` |
+| `POST /users` | Create an account as administrator |
+| `POST /password`, `POST /logout` | Change password or sign out |
+| `POST /tokens`, `GET /credentials`, `DELETE /credentials/{id}` | Issue, list or revoke credentials |
+| `GET /achievements/{id}/manage` | Private view revealing secrets |
+| `GET /export`, `POST /import` | Private transfers |
 
-## Sincronizzazione della PWA
+Setup accepts an optional `language`. If omitted, the server uses Accept-Language with English fallback. Accounts created by administrators default to the administrator’s language. Send `display_name` and optional `timezone` and `language` (`en` or `it`) to update a profile. Omitted preferences stay unchanged.
 
-Entrambe le operazioni richiedono la sessione browser. La PWA invia `X-Life-Account` per intercettare cambi di account fra schede. L'identità proviene sempre dalla sessione.
+## PWA synchronization
 
-- `GET /offline` restituisce ID account, scadenza, fuso, collezioni e trofei con revisione, statistiche e ultimi 100 eventi. I segreti bloccati restano mascherati.
-- `POST /offline` applica una sola operazione. Invia `account`, `key`, `kind` e `data` secondo lo schema OpenAPI. Per risorse esistenti invia anche `id` e `base` con la revisione letta. Per progressi, sblocchi e correzioni usa la stessa chiave in `data.idempotency_key`.
-- Una ripetizione identica restituisce ID e revisione della prima applicazione con `replayed: true`. Una chiave riutilizzata con contenuto diverso restituisce 409. Una revisione superata restituisce 412 e richiede una decisione dell'utente.
+Both endpoints require a browser session. The PWA sends `X-Life-Account` to detect account changes across tabs. The session establishes identity.
 
-## Bacheca
+- `GET /offline` returns the account ID, session expiration, language, time zone, collections and trophies with revisions, statistics and up to 100 recent events. Locked secrets stay masked.
+- `POST /offline` applies one operation. Send `account`, `key`, `kind` and `data` as specified in OpenAPI. Include `id` and the last known revision in `base` for existing resources. Use the same key in `data.idempotency_key` for progress, unlocks and corrections.
+- An identical retry returns the original ID and revision with `replayed: true`. Reusing a key for another operation returns 409. A stale revision returns 412 and requires user review.
+
+## Board
 
 ```sh
-# Esempio Bash. Inserisci il token senza scriverlo nella cronologia.
+# Bash. Enter the token without writing it into shell history.
 read -rs LIFE_TOKEN
 api=http://localhost:8000/api/v1
 curl -fsS -H "Authorization: Bearer $LIFE_TOKEN" "$api/me"
 curl -fsS -H "Authorization: Bearer $LIFE_TOKEN" "$api/collections" \
-  --json '{"name":"Sentieri e vette","season":"2027","icon":"peak"}'
+  --json '{"name":"Mountain trails","season":"2027","icon":"peak"}'
 ```
 
-Ogni account ha una collezione predefinita **Non categorizzati**, identificata da `is_default: true`. Ometti `collection_id` in `POST /achievements` o in `create_achievement` via MCP per usarla. Puoi rinominarla e resta attiva come destinazione predefinita. Il ripristino di un backup è consentito anche quando la bacheca contiene soltanto la collezione predefinita vuota e invariata.
-
-Per creare un trofeo in una collezione specifica sostituisci `ID_COLLEZIONE` con l'ID ricevuto. Usa un UUID nuovo come chiave per ciascuna attività reale.
+Every account has an active, renameable default collection with `is_default: true`. Omit `collection_id` in `POST /achievements` or the MCP tool `create_achievement` to use it. For another collection, replace COLLECTION_ID with its ID. Use a fresh key for each real activity.
 
 ```sh
 curl -fsS -H "Authorization: Bearer $LIFE_TOKEN" "$api/achievements" \
-  --json '{"collection_id":"ID_COLLEZIONE","title":"Tre uscite","criterion":"Completa tre escursioni","rarity":"silver","type":"count","target":3}'
-curl -fsS -H "Authorization: Bearer $LIFE_TOKEN" "$api/achievements/ID_TROFEO/progress" \
-  --json '{"delta":1,"idempotency_key":"escursione-001","note":"Giro del lago"}'
+  --json '{"collection_id":"COLLECTION_ID","title":"Three hikes","criterion":"Complete three hikes","rarity":"silver","type":"count","target":3}'
+curl -fsS -H "Authorization: Bearer $LIFE_TOKEN" "$api/achievements/TROPHY_ID/progress" \
+  --json '{"delta":1,"idempotency_key":"hike-001","note":"Around the lake"}'
 ```
 
-- `GET` e `POST` su `/collections` e `/achievements` elencano o creano risorse. `GET` e `PATCH` su `/{id}` leggono o modificano. Usa `{"archived":true}` o `false` per archiviare o ripristinare. La collezione e il tipo del trofeo restano fissi.
-- Le liste restituiscono `items`, `total`, `offset` e `limit` (50 di default, massimo 100). Filtri comuni `season`, `archived`. Per i trofei aggiungi `collection_id`, `q`, `rarity` (bronze, silver, gold, platinum), `status` (locked, in_progress, unlocked), `year` (anno della conquista).
-- `POST /achievements/{id}/progress` accetta `delta` positivo o `value` assoluto crescente. `/unlock` richiede `confirmed: true`. `/corrections` richiede `confirmed: true`, `note` e `value` corretto (0 o 1 per un manuale). Un platino può essere revocato esplicitamente solo se i requisiti non sono più soddisfatti.
-- Tutte e tre le operazioni richiedono `idempotency_key` (8–128 caratteri, unica per account) e ammettono `occurred_on` (YYYY-MM-DD), `note`, `evidence_url` HTTP(S). Ripetere lo stesso comando restituisce lo stato attuale. Riutilizzare la chiave per un'operazione diversa produce 409. La fonte viene attribuita dal server.
-- `GET /history` supporta `achievement_id` e `unlocks_only`. `GET /stats` riassume i trofei attivi per rarità e campagna.
+- List and create with GET and POST on `/collections` and `/achievements`. Append `/{id}` for GET and PATCH. Send `{"archived":true}` to archive or false to restore. Trophy type and collection are fixed.
+- Lists return `items`, `total`, `offset` and `limit` (default 50, maximum 100). Both accept `season` and `archived`. Trophy filters also include `collection_id`, `q`, `rarity` (bronze, silver, gold, platinum), `status` (locked, in_progress, unlocked) and `year` of achievement.
+- POST to `/achievements/{id}/progress` with positive `delta` or an increasing absolute `value`. Use `/unlock` with `confirmed: true`. Use `/corrections` with `confirmed: true`, a reason in `note` and corrected `value` (0 or 1 for manual trophies). You can revoke platinum only when its requirements are no longer met.
+- All three accept `occurred_on` (YYYY-MM-DD), `note` and an HTTP(S) `evidence_url`. Each requires an `idempotency_key` of 8–128 characters, unique per account. Repeating an operation returns current state. Reusing the key for another operation returns 409. The server sets the source.
+- `GET /history` accepts `achievement_id` and `unlocks_only`. `GET /stats` summarizes active trophies by rarity and season.
 
-## Portabilità
+## Data portability
 
-L'export JSON v1 contiene `profile` (preferenze), `collections`, `achievements` e `history`, inclusi segreti, note e archivio. Sono esclusi credenziali, login, ruoli e identità del proprietario. L'import accetta solo una bacheca vuota. Tutti gli ID e i riferimenti vengono rimappati, il proprietario è l'account corrente. In caso di errore l'intera transazione viene annullata. Dopo il trasferimento usa nuove chiavi per eventi nuovi. Il file è un archivio personale, senza attestazione di autenticità storica. Importa solo copie fidate.
+Both formats use version 1 and include secrets in plain text. Import only trusted files through a browser session. Imports remap IDs and references to the signed-in account and roll back on error. Use new keys for new events. The HTTP limits are 128 KiB per ordinary request and 16 MiB per import. For larger transfers, use a [database backup](operazioni.md).
 
-Limiti HTTP di 128 KiB per richiesta ordinaria e 16 MiB per import. Per archivi più grandi usa un [backup completo](operazioni.md).
-
-### Obiettivi senza risultati
-
-In **Profilo → Esporta o importa** scegli *Solo obiettivi* per trasferire le definizioni tra bacheche oppure *Backup completo* per ripristinare tutti i dati personali. I due formati hanno schemi distinti. Entrambi richiedono una sessione interattiva e includono gli eventuali segreti in chiaro.
-
-- `GET /export/goals` scarica [il formato degli obiettivi](../examples/goals.json). La radice contiene `version: 1`, `kind: "goals"` e `collections`. Ogni collezione contiene un array `achievements`. Sono esclusi elementi archiviati, ID, preferenze, progressi ed eventi.
-- `POST /import/goals` accetta lo stesso schema e aggiunge collezioni nuove, anche in presenza di altre collezioni omonime. Lo stato iniziale è bloccato. La collezione predefinita vuota e invariata viene riutilizzata se tutti i suoi attributi coincidono. Importare di nuovo obiettivi già presenti crea altre copie. La risposta 201 contiene le statistiche aggiornate. Campi estranei come `owner_id`, risultati già ottenuti o più platini nella stessa collezione invalidano l'intero file.
-- `GET /export` e `POST /import` usano [il formato completo](../examples/backup.json). Per provare il ripristino senza usare un account reale, esegui `make demo`. I dati di esempio vengono caricati solo al primo avvio nel database demo.
+- `GET /export` and `POST /import` use the [full backup](../examples/backup.json) with profile preferences, collections, achievements and history, including archives and notes. Credentials, login, roles and owner identity stay separate. Restore requires an empty board, which may contain the untouched empty default collection. Use `make demo` to try the example in a dedicated database.
+- `GET /export/goals` returns [goals](../examples/goals.json) with `version: 1`, `kind: "goals"` and `collections`, each containing an `achievements` array. Archived items, IDs, preferences, progress and events are excluded.
+- `POST /import/goals` adds new collections with all trophies locked. The empty untouched default is reused when its attributes match. Repeated imports create copies. Success returns 201 with updated statistics. Extra fields such as `owner_id`, earned results or multiple platinum trophies in one collection invalidate the file.

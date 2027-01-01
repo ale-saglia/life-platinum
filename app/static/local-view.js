@@ -1,15 +1,15 @@
 'use strict';
 // Render only ordinary, masked data. User text is always assigned via DOM properties.
 const LocalView = (() => {
-  const labels = {bronze:'Bronzo',silver:'Argento',gold:'Oro',platinum:'Platino',
-    locked:'Bloccato',in_progress:'In corso',unlocked:'Sbloccato',progress:'Progresso',
-    unlock:'Sblocco',correction:'Correzione',corrections:'Correzione',
-    newCollection:'Nuova collezione',editCollection:'Modifica collezione',
-    newTrophy:'Nuovo trofeo',editTrophy:'Modifica trofeo'};
-  const fieldLabels = {title:'Titolo',name:'Nome',description:'Descrizione',criterion:'Criterio',
-    season:'Campagna',rarity:'Rarità',icon:'Icona',target:'Obiettivo',hidden:'Segreto',
-    required_for_platinum:'Necessario per il platino',archived:'Archiviato'};
-  const showValue = value => typeof value === 'boolean' ? (value ? 'Sì' : 'No') : (value || '—');
+  const {number,day} = Locale;
+  const fields = ['title','name','description','criterion','season','rarity','icon','target',
+    'hidden','required_for_platinum','archived'];
+  function showValue(field,value) {
+    if (typeof value === 'boolean') return value ? t.yes : t.no;
+    if (typeof value === 'number') return number(value);
+    if (field === 'rarity' || field === 'icon') return t[value];
+    return value || '—';
+  }
   const url = new URL(location.pathname === '/offline'
     ? new URLSearchParams(location.search).get('view') || '/' : location.href,location.origin);
   const path = url.pathname;
@@ -42,7 +42,7 @@ const LocalView = (() => {
     const bar = node('progress');
     bar.max = max || 1;
     bar.value = value;
-    bar.setAttribute('aria-label','Progresso');
+    bar.setAttribute('aria-label',t.progress);
     return bar;
   }
 
@@ -58,36 +58,36 @@ const LocalView = (() => {
     container.replaceChildren();
     container.hidden = !state.queue.length;
     if (container.hidden) return;
-    container.append(node('h2','Da sincronizzare'));
+    container.append(node('h2',t.pendingChanges));
     for (const {change,error,status} of state.queue) {
       const current = [...state.board.achievements,...state.board.collections].find(x => x.id === change.id);
       const data = change.data;
-      const title = data.hidden || current?.masked ? 'Trofeo segreto' :
-        data.title || data.name || current?.title || current?.name || 'Modifica locale';
-      const text = labels[change.kind] + ' · ' + title + (data.delta ? ' +' + data.delta : '');
+      const title = data.hidden || current?.masked ? t.secretTitle :
+        data.title || data.name || current?.title || current?.name || t.localChange;
+      const text = (change.kind === 'corrections' ? t.correction : t[change.kind]) + ' · ' + title + (data.delta ? ' +' + number(data.delta) : '');
       container.append(node('small',text));
       if (!error) continue;
       const box = node('div',undefined,'conflict');
-      box.append(node('p',error));
-      if (current) box.append(node('p','Sul server · ' + (current.title || current.name) +
-        (current.target ? ' · ' + current.progress + ' / ' + current.target : '') +
-        (current.status ? ' · ' + labels[current.status] : '')));
+      box.append(node('p',t[error] || (status === 412 ? t.conflict : t.invalid)));
+      if (current) box.append(node('p',t.server+' · ' + (current.masked ? t.secretTitle : current.title || current.name) +
+        (current.target ? ' · ' + number(current.progress) + ' / ' + number(current.target) : '') +
+        (current.status ? ' · ' + t[current.status] : '')));
       if (data.note && !current?.masked) box.append(node('p',data.note));
-      if (data.value !== undefined) box.append(node('p','Valore locale · ' + data.value));
+      if (data.value !== undefined) box.append(node('p',t.localValue+' · ' + number(data.value)));
       if (status === 412 && current) {
         if (change.kind.startsWith('edit') && !current.masked && !data.hidden) {
-          for (const [field,label] of Object.entries(fieldLabels)) {
+          for (const field of fields) {
             const server = field === 'archived' ? !!current.archived_at : current[field];
-            if (field in data && showValue(server) !== showValue(data[field])) {
-              box.append(node('p',label + ' · ' + showValue(server) + ' → ' + showValue(data[field])));
+            if (field in data && server !== data[field]) {
+              box.append(node('p',t[field] + ' · ' + showValue(field,server) + ' → ' + showValue(field,data[field])));
             }
           }
         }
-        const retry = node('button','Applica la mia modifica');
+        const retry = node('button',t.apply);
         retry.onclick = () => resolve(change.key,true);
         box.append(retry);
       }
-      const discard = node('button','Scarta modifica','sub');
+      const discard = node('button',t.discard,'sub');
       discard.onclick = () => resolve(change.key,false);
       box.append(discard);
       container.append(box);
@@ -124,24 +124,24 @@ const LocalView = (() => {
     for (const a of board.achievements) {
       if (!a.hidden || a.unlocked_at) continue;
       secrets.add(a.id);
-      Object.assign(a,{masked:true,title:'Trofeo segreto',
-        description:'',criterion:'Contenuto nascosto',icon:'lock'});
+      Object.assign(a,{masked:true,title:t.secretTitle,
+        description:'',criterion:t.secretContent,icon:'lock'});
     }
     for (const event of board.history) {
-      if (secrets.has(event.achievement_id)) Object.assign(event,{title:'Trofeo segreto',icon:'lock',note:''});
+      if (secrets.has(event.achievement_id)) Object.assign(event,{title:t.secretTitle,icon:'lock',note:''});
     }
     return board;
   }
 
   function rows(container,items) {
     const list = node('div',undefined,'card list');
-    if (!items.length) list.append(node('p','Nessun trofeo in questa vista.','empty'));
+    if (!items.length) list.append(node('p',t.emptyTrophies,'empty'));
     for (const a of items) {
       const row = link(undefined,'/achievements/'+a.id,'row');
       const body = node('span',undefined,'grow');
-      body.append(node('b',a.title),node('small',labels[a.rarity] + ' · ' +
-        (a.pending ? 'In attesa' : labels[a.status]) +
-        (a.target ? ' · '+a.progress+' / '+a.target : '')));
+      body.append(node('b',a.title),node('small',t[a.rarity] + ' · ' +
+        (a.pending ? t.pending : t[a.status]) +
+        (a.target ? ' · '+number(a.progress)+' / '+number(a.target) : '')));
       if (a.target) body.append(meter(a.progress,a.target));
       row.append(icon(a.icon,a.rarity),body);
       list.append(row);
@@ -151,12 +151,12 @@ const LocalView = (() => {
 
   function journal(container,events) {
     const list = node('div',undefined,'card list');
-    if (!events.length) list.append(node('p','Nessuna attività recente.','empty'));
+    if (!events.length) list.append(node('p',t.emptyRecent,'empty'));
     for (const event of events) {
       const row = node('div',undefined,'row');
       const body = node('div',undefined,'grow');
       body.append(link(event.title,'/achievements/'+event.achievement_id),
-        node('small',labels[event.event_type]+' · '+event.occurred_on));
+        node('small',t[event.event_type]+' · '+day(event.occurred_on)));
       if (event.note) body.append(node('p',event.note));
       row.append(icon(event.icon,event.rarity),body);
       list.append(row);
@@ -176,7 +176,7 @@ const LocalView = (() => {
     }
     if (item) {
       if (item.masked) {
-        container.append(node('p','Per rivelare un segreto apri l’editor online.'));
+        container.append(node('p',t.revealOnline));
         return;
       }
       form.dataset.api = '/' + resource + '/' + item.id;
@@ -197,16 +197,16 @@ const LocalView = (() => {
         else field.value = value ?? '';
       }
     }
-    container.append(heading(item ? 'Modifica' : collection ? 'Nuova collezione' : 'Nuovo trofeo'),form);
+    container.append(heading(item ? t.edit : collection ? t.newCollection : t.newTrophy),form);
     if (!collection) configureEditor(form);
     if (item && !item.is_default) {
       const archive = node('form');
       Object.assign(archive.dataset,{api:form.dataset.api,method:'PATCH',next:'/'+resource,
-        revision:form.dataset.revision,confirm:'Confermi la modifica dell’archivio?'});
+        revision:form.dataset.revision,confirm:t.confirmArchive});
       const field = node('input');
       Object.assign(field,{type:'hidden',name:'archived',value:String(!item.archived_at)});
       field.dataset.bool = '';
-      archive.append(field,node('button',item.archived_at ? 'Ripristina' : 'Archivia','sub'));
+      archive.append(field,node('button',item.archived_at ? t.restore : t.archiveAction,'sub'));
       container.append(archive);
     }
   }
@@ -214,11 +214,11 @@ const LocalView = (() => {
   function detail(container,board,item,group) {
     const card = node('section',undefined,'card feature');
     card.append(icon(item.icon,item.rarity),node('h1',item.title),
-      node('small',labels[item.rarity]+' · '+(item.pending ? 'In attesa' : labels[item.status])),
+      node('small',t[item.rarity]+' · '+(item.pending ? t.pending : t[item.status])),
       node('p',item.description),node('b',item.criterion));
-    if (item.target) card.append(node('p',item.progress+' / '+item.target),meter(item.progress,item.target));
-    if (item.achieved_on) card.append(node('p','Conquistato il '+item.achieved_on));
-    if (!item.masked && !group.archived_at) card.append(link('Modifica trofeo →',path+'/edit'));
+    if (item.target) card.append(node('p',number(item.progress)+' / '+number(item.target)),meter(item.progress,item.target));
+    if (item.achieved_on) card.append(node('p',t.achieved+' '+day(item.achieved_on)));
+    if (!item.masked && !group.archived_at) card.append(link(t.editTrophy+' →',path+'/edit'));
     container.append(link('← '+group.name,'/achievements?collection_id='+group.id),card);
     if (!group.archived_at && !item.archived_at && !item.awaiting) {
       const parts = new Intl.DateTimeFormat('en-CA',{timeZone:board.timezone,
@@ -236,12 +236,12 @@ const LocalView = (() => {
         if (correction && item.rarity === 'platinum') form.querySelector('option[value="1"]').remove();
         const section = node('details',undefined,'card');
         section.open = !correction;
-        section.append(node('summary',correction ? 'Correggi un errore' :
-          item.target ? 'Avanzamento' : 'Conferma sblocco'),form);
+        section.append(node('summary',correction ? t.correct :
+          item.target ? t.advance : t.confirmUnlock),form);
         container.append(section);
       }
     }
-    container.append(node('h2','Attività recenti'));
+    container.append(node('h2',t.recent));
     journal(container,board.history.filter(e => e.achievement_id === item.id));
   }
 
@@ -263,13 +263,13 @@ const LocalView = (() => {
     if ((collection || section === 'achievements') && id) {
       if (id === 'new' || (item && edit)) editor(container,board,collection,item);
       else if (item && group) detail(container,board,item,group);
-      else container.append(node('p','Elemento non disponibile nella copia locale.'),link('Vai ai trofei','/achievements'));
+      else container.append(node('p',t.missingLocal),link(t.goTrophies,'/achievements'));
     } else if (section === 'achievements') {
-      container.append(heading(group?.name || 'Trofei',link('+ Nuovo trofeo',
+      container.append(heading(group?.name || t.trophies,link('+ '+t.newTrophy,
         '/achievements/new'+(group && !group.archived_at ? '?collection_id='+group.id : ''),'button')));
       const input = node('input');
       input.type='search';
-      input.placeholder='Cerca nella copia locale…';
+      input.placeholder=t.localSearch;
       input.value=search ?? query.get('q') ?? '';
       const list=node('section');
       function filter() {
@@ -286,34 +286,34 @@ const LocalView = (() => {
       container.append(input,list);
       filter();
     } else if (section === 'history') {
-      container.append(heading('Diario'),node('p','Ultimi 100 eventi sincronizzati'));
+      container.append(heading(t.journal),node('p',t.recentEvents));
       journal(container,board.history.filter(e => !query.get('achievement_id') || e.achievement_id === query.get('achievement_id')));
     } else if (section === 'settings' || section === 'login') {
-      container.append(heading('Profilo'),node('p','Per gestire l’account e i backup torna online.'),
-        link('Apri il profilo online','/settings?online=1'));
+      container.append(heading(t.profile),node('p',t.profileOnline),
+        link(t.openProfile,'/settings?online=1'));
     } else {
       if (!collection) {
         const home = template('local-home');
         const stats = board.stats;
-        home.querySelector('.score').append(String(stats.unlocked),node('span',' / '+stats.total));
+        home.querySelector('.score').append(number(stats.unlocked),node('span',' / '+number(stats.total)));
         home.querySelector('progress').max = stats.total || 1;
         home.querySelector('progress').value = stats.unlocked;
-        home.querySelectorAll('[data-count]').forEach(x => x.textContent=stats.rarities[x.dataset.count]);
+        home.querySelectorAll('[data-count]').forEach(x => x.textContent=number(stats.rarities[x.dataset.count]));
         container.append(home);
       }
-      container.append(heading('Collezioni',link('+ Nuova','/collections/new','button')));
+      container.append(heading(t.collections,link('+ '+t.newGroup,'/collections/new','button')));
       const cards = node('div',undefined,'groups');
       for (const c of groups.filter(g => !!g.archived_at === (query.get('archived') === 'true'))) {
         const card = node('article',undefined,'card group');
         card.append(icon(c.icon),link(c.name,'/achievements?collection_id='+c.id+(c.archived_at?'&archived=true':'')),
-          node('small',c.pending ? 'In attesa' : c.completed+' / '+c.required+' obbligatori'),
-          meter(c.completed,c.required),link('Modifica','/collections/'+c.id+'/edit'));
+          node('small',c.pending ? t.pending : number(c.completed)+' / '+number(c.required)+' '+t.required),
+          meter(c.completed,c.required),link(t.edit,'/collections/'+c.id+'/edit'));
         cards.append(card);
       }
       container.append(cards);
-      if (collection) container.append(link('Archivio','/collections?archived=true'));
+      if (collection) container.append(link(t.archive,'/collections?archived=true'));
       else {
-        container.append(node('h2','Trofei recenti'));
+        container.append(node('h2',t.recentTrophies));
         rows(container,board.achievements.filter(active).slice(0,5));
       }
     }

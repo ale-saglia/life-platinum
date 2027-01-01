@@ -6,9 +6,11 @@ Life Platinum is a private, self-hosted trophy board for real-life achievements.
 
 ![Life Platinum dashboard with sample achievements and collection progress](docs/dashboard.png)
 
+> The pinned v0.2.0 image uses Italian. For English and Italian before the next release, [build from source](#build-from-source) or use the latest successful build of main.
+
 ## How it works
 
-Start with **Nuovo trofeo** to save an achievement directly to **Non categorizzati** (Uncategorized). Every account has its own default collection. Opening the form from a specific collection selects that collection instead.
+Start with **New trophy** to save an achievement directly to **Uncategorized**. Every account has its own default collection. Opening the form from a specific collection selects that collection instead.
 
 For a themed collection, try *Mountain trails*. Add a bronze trophy for your first sunrise hike, a silver trophy for completing three routes and a platinum trophy for finishing the collection. Confirm the sunrise hike yourself. The app unlocks the silver trophy when your count reaches three and awards platinum once all required trophies are complete.
 
@@ -56,18 +58,18 @@ docker compose ps
 1. Open [localhost:8000](http://localhost:8000) on the same machine. The address must match `PUBLIC_URL` exactly.
 2. Copy the generated `SETUP_KEY` value from your private `.env` file into the setup form. Create the first administrator account with a password of at least 12 characters.
 3. Remove the key from `.env` and run `docker compose up -d --no-build --wait` again. Your data stays in the volume. Public registration remains closed.
-4. Choose **Nuovo trofeo** to add your first achievement or **Collezioni** to create another collection. The screenshot above uses test data.
+4. Choose **New trophy** (*Nuovo trofeo*) to add your first achievement or **Collections** (*Collezioni*) to create another collection. The screenshot above uses test data.
 
-In **Profilo**, administrators can create accounts. Each user can change their password, manage sessions and tokens, export data or delete their account. Changing a password revokes all local sessions and personal tokens. Deleting the only administrator disables account creation and does not reopen setup.
+In **Profile**, administrators can create accounts. Each user can change their password, manage sessions and tokens, export data or delete their account. Changing a password revokes all local sessions and personal tokens. Deleting the only administrator disables account creation and does not reopen setup.
 
 ## Import and export JSON
 
-Open **Profilo → Esporta o importa**. Choose the file type that matches your goal.
+Open **Profile → Export or import**. Choose the file type that matches your goal.
 
 | File | Export includes | Import behavior |
 | --- | --- | --- |
-| [Goals only](examples/goals.json) · **Solo obiettivi** | Active collections, seasons, unlock criteria, targets and trophy settings | Adds collections with all trophies locked, reusing an untouched, empty default collection when the details match. Existing collections and profile settings stay intact. Importing twice creates two copies. |
-| [Full backup](examples/backup.json) · **Backup completo** | Profile preferences, all collections and trophies, archives, progress, notes, evidence and journal | Restores into an empty board and replaces profile preferences. Your login, permissions and credentials stay intact. |
+| [Goals only](examples/goals.json) | Active collections, seasons, unlock criteria, targets and trophy settings | Adds collections with all trophies locked, reusing an untouched, empty default collection when the details match. Existing collections and profile settings stay intact. Importing twice creates two copies. |
+| [Full backup](examples/backup.json) | Profile preferences, all collections and trophies, archives, progress, notes, evidence and journal | Restores into an empty board and replaces profile preferences. Your login, permissions and credentials stay intact. |
 
 Both files contain secret trophy details. Keep personal exports private. The examples on GitHub use fictional data. To try the examples, download the **raw** JSON file, pick the matching form and confirm the import. Use a separate test account for the full backup.
 
@@ -136,23 +138,21 @@ The container runs as UID 10001. Keep the database on persistent local storage. 
 
 To use the app from a phone, configure a reachable hostname, HTTPS and a [reverse proxy](docs/operazioni.md). In Safari on iPhone, choose **Share → Add to Home Screen**. On Android, use the browser’s install command. Saving changes requires JavaScript.
 
-The interface is currently in Italian. The [next milestone](ROADMAP.md) covers English and Italian throughout the app, including offline access, a language selector and localized dates and numbers.
+The current development version supports English and Italian. Setup and sign-in use the browser language with an English fallback. Existing accounts keep Italian. Change **Profile → Language → Save preferences** while connected. The selection applies to dates, numbers, messages and the offline board. Your content stays in its original language. [Translation guide](docs/progetto.md#translations).
 
 ### Offline access
 
-On a trusted device, open the installed app while connected and choose **Profilo → Accesso offline → Attiva offline**. Wait for the first sync. Reopen the app in airplane mode to try it. You can create collections and trophies, log progress, confirm unlocks and correct mistakes. If the server is slow to start, the app opens your local board and retries in the background while you use it.
+On a trusted device, open the installed app while connected and choose **Profile → Offline access → Enable offline access**. Wait for the first sync. Reopen the app in airplane mode to try it. You can create collections and trophies, log progress, confirm unlocks and correct mistakes. If the server is slow to start, the app opens your local board and retries in the background while you use it.
 
-Pending changes live in this browser until the server confirms them. Reopen the app when connected to finish syncing. Resolve conflicting edits under **Da sincronizzare**. Signing out removes the local copy, including unsent changes. Read the [offline guide](docs/offline.md) for privacy, recovery and testing.
+Pending changes live in this browser until the server confirms them. Reopen the app when connected to finish syncing. Resolve conflicting edits under **Pending changes**. Signing out removes the local copy, including unsent changes. Read the [offline guide](docs/offline.md) for privacy, recovery and testing.
 
 The container checks `GET /health` without querying the database. Use `GET /ready` to check database access after deployment. No keep-alive service is needed.
 
 ### API and MCP
 
-[OpenAPI](http://localhost:8000/openapi.json) describes the versioned REST API under `/api/v1`. Both REST and the 13 MCP tools use the same domain rules. Create a revocable personal token in **Profilo → Token API e MCP**. Start with read-only access. Enable writes only when you want a client to record achievements. An authorized external client can see the data returned by its tools.
+[OpenAPI](http://localhost:8000/openapi.json) describes the versioned REST API under `/api/v1`. Both REST and the 13 MCP tools use the same domain rules. Create a revocable personal token in **Profile → API and MCP tokens**. Start with read-only access. Enable writes only when you want a client to record achievements. An authorized external client can see the data returned by its tools.
 
 ## Documentation
-
-The offline guide is in English. The remaining guides are in Italian.
 
 - [Offline access](docs/offline.md) covers local storage, synchronization and conflict handling.
 - [Operations](docs/operazioni.md) covers upgrades, backups, PostgreSQL, VPS hosting and TLS.

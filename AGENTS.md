@@ -1,1 +1,1 @@
-Leggi e segui [AGENT.md](AGENT.md) per tutto il repository.
+Read and follow [AGENT.md](AGENT.md) throughout this repository.

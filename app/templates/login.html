@@ -3,14 +3,15 @@
 {% block content %}
 <section class="card signin"><div class="art"><img src="/static/mark.svg" alt="" width="62"></div>
 <form data-api="{{'/setup' if setup else '/login'}}" data-next="/">
-<h1>{{'Crea la tua bacheca' if setup else 'Bentornato'}}</h1>
+<h1>{{t.setup if setup else t.welcomeBack}}</h1>
 {% if setup %}
-<p>Configura il primo account amministratore.</p>
-{% if not configured %}<p role="alert">Imposta SETUP_KEY nel file .env e riavvia l’app con Docker Compose.</p>{% endif %}
-<label>Codice di configurazione<input type="password" name="setup_key" required minlength="16" maxlength="256" autocomplete="off"></label>
-<label>Nome visualizzato<input name="display_name" required maxlength="100" autocomplete="nickname"></label>
+<p>{{t.firstAdmin}}</p>
+{% include '_language.html' %}
+{% if not configured %}<p role="alert">{{t.setupHelp}}</p>{% endif %}
+<label>{{t.setup_key}}<input type="password" name="setup_key" required minlength="16" maxlength="256" autocomplete="off"></label>
+<label>{{t.display_name}}<input name="display_name" required maxlength="100" autocomplete="nickname"></label>
 {% endif %}
-<label>Nome utente<input name="login" required minlength="3" maxlength="100" pattern="[a-zA-Z0-9._+@\-]{3,100}" autocomplete="username" autocapitalize="none"></label>
-<label>Password<input type="password" name="password" minlength="12" maxlength="256" required autocomplete="{{'new-password' if setup else 'current-password'}}" placeholder="Almeno 12 caratteri"></label>
-<button {% if setup and not configured %}disabled{% endif %}>{{'Crea account' if setup else 'Accedi'}}</button></form></section>
+<label>{{t.login}}<input name="login" required minlength="3" maxlength="100" pattern="[a-zA-Z0-9._+@\-]{3,100}" autocomplete="username" autocapitalize="none"></label>
+<label>{{t.password}}<input type="password" name="password" minlength="12" maxlength="256" required autocomplete="{{'new-password' if setup else 'current-password'}}" placeholder="{{t.passwordHint}}"></label>
+<button {% if setup and not configured %}disabled{% endif %}>{{t.createAccount if setup else t.signIn}}</button></form></section>
 {% endblock %}

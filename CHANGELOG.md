@@ -4,10 +4,17 @@ This file records user-facing changes to Life Platinum. It follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Choose English or Italian during setup or in your profile. Existing accounts keep Italian. Dates, numbers, notifications and conflict messages follow the selected language online and offline.
+- Load only the requested translation catalog for a single shared offline page. The account snapshot includes the language and application errors include a stable code.
+- Read the project guides in English. The browser test now covers switching languages and replaying offline progress.
+
 ### Fixed
 
-- Updates that only change styles or scripts now reach installed browsers. Pending offline changes are kept.
-- Conflicts under **Da sincronizzare** always show the latest server state, and a background refresh no longer swallows a click on **Applica la mia modifica**.
+- Keep active offline forms intact when a synchronization attempt cannot reach the server.
+- Updates that only change styles, scripts or translations now reach installed browsers. Pending offline changes are kept.
+- Conflicts under **Pending changes** always show the latest server state, and a background refresh no longer swallows a click on **Apply my change**.
 
 ### Security
 

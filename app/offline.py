@@ -10,7 +10,7 @@ from pydantic import Field
 from app import auth
 from app import schemas as s
 from app.auth import Web
-from app.domain import require, stamp, trophy
+from app.domain import require, stamp
 from app.models import Achievement, Collection, Credential, SyncReceipt
 
 router = APIRouter(prefix="/api/v1/offline", tags=["Offline"])
@@ -35,7 +35,7 @@ def snapshot(b: Web, request: Request):
     ):
         if not a.archived_at:
             groups[a.collection_id].append(a)
-        items.append(trophy(a) | {"revision": revision(a)})
+        items.append(b.trophy(a) | {"revision": revision(a)})
     collections = [
         b.collection(c, groups[c.id]) | {"revision": revision(c)}
         for c in b.db.scalars(
@@ -46,6 +46,7 @@ def snapshot(b: Web, request: Request):
         "account": b.owner,
         "expires": stamp(session.expires_at),
         "timezone": b.user.timezone,
+        "language": b.user.language,
         "collections": collections,
         "achievements": items,
         "stats": b.stats(),
@@ -107,11 +108,11 @@ Change = Annotated[
 @router.post("")
 def replay(b: Web, command: Change):
     """Apply one command under the authenticated account's write lock."""
-    require(command.account == b.owner, "Accedi con l'account originale", 403)
+    require(command.account == b.owner, "originalAccount", 403)
     fingerprint = sha256(command.model_dump_json(exclude_unset=True).encode()).hexdigest()
     prior = b.db.scalar(b.query(SyncReceipt).where(SyncReceipt.command_id == command.key))
     if prior:
-        require(prior.fingerprint == fingerprint, "Chiave già usata per un'altra modifica")
+        require(prior.fingerprint == fingerprint, "changeKey")
         return {"id": prior.resource_id, "revision": prior.revision, "replayed": True}
 
     model = Collection if isinstance(command, (CreateCollection, EditCollection)) else Achievement
@@ -120,7 +121,7 @@ def replay(b: Web, command: Change):
         target = command.id
         require(
             command.base == revision(b.owned(model, target)),
-            "Questo elemento è cambiato sul server. Controlla la versione aggiornata.",
+            "conflict",
             412,
         )
 
@@ -129,7 +130,7 @@ def replay(b: Web, command: Change):
     elif isinstance(command, (CreateTrophy, EditTrophy)):
         result = b.save_achievement(command.data, target)
     else:
-        require(command.key == command.data.idempotency_key, "Chiave evento non valida", 422)
+        require(command.key == command.data.idempotency_key, "eventKey", 422)
         result = b.record(target, command.data)
     version = revision(b.owned(model, result["id"]))
     b.db.add(

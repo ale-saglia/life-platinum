@@ -1,13 +1,13 @@
 {% macro activity(a,today,correction=false) %}
 <form data-api="/achievements/{{a.id}}/{{'corrections' if correction else 'progress' if a.target else 'unlock'}}" data-record data-next="/achievements/{{a.id}}">
-{% if correction %}<label>{{'Progresso corretto' if a.target else 'Stato corretto'}}
+{% if correction %}<label>{{t.correctProgress if a.target else t.correctState}}
 {% if a.target %}<input type="number" name="value" min="0" required value="{{a.progress}}">
-{% else %}<select name="value" data-number><option value="0">Bloccato</option>{% if a.rarity!='platinum' %}<option value="1">Sbloccato</option>{% endif %}</select>{% endif %}</label>
-{% elif a.target %}<label>Quanto aggiungi?<input name="delta" type="number" required min="1" value="1"></label>{% endif %}
-<label>Data del traguardo<input name="occurred_on" type="date" max="{{today}}" value="{{today}}" required></label>
-<label>{{'Motivo della correzione' if correction else 'Nota'}}<textarea name="note" maxlength="2000" {% if correction %}required{% endif %}></textarea></label>
-<label>Link di prova facoltativo<input type="url" name="evidence_url" placeholder="https://…"></label>
-{% if correction or not a.target %}<label class="check"><input type="checkbox" name="confirmed" required>{{'Confermo la correzione' if correction else 'Ho raggiunto questo traguardo'}}</label>{% endif %}
-<button>{{'Registra correzione' if correction else 'Aggiungi progresso' if a.target else 'Sblocca trofeo'}}</button>
+{% else %}<select name="value" data-number><option value="0">{{t.locked}}</option>{% if a.rarity!='platinum' %}<option value="1">{{t.unlocked}}</option>{% endif %}</select>{% endif %}</label>
+{% elif a.target %}<label>{{t.delta}}<input name="delta" type="number" required min="1" value="1"></label>{% endif %}
+<label>{{t.occurred_on}}<input name="occurred_on" type="date" max="{{today}}" value="{{today}}" required></label>
+<label>{{t.reason if correction else t.note}}<textarea name="note" maxlength="2000" {% if correction %}required{% endif %}></textarea></label>
+<label>{{t.evidence_url}}<input type="url" name="evidence_url" placeholder="https://…"></label>
+{% if correction or not a.target %}<label class="check"><input type="checkbox" name="confirmed" required>{{t.confirmCorrection if correction else t.confirmAchievement}}</label>{% endif %}
+<button>{{t.saveCorrection if correction else t.addProgress if a.target else t.unlockTrophy}}</button>
 </form>
 {% endmacro %}

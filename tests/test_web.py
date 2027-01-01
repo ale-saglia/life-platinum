@@ -62,6 +62,7 @@ def test_worker_version_follows_public_content(api, monkeypatch, tmp_path):
     for name in (
         "static/app.css",
         "static/local-view.js",
+        "static/locales/it.json",
         "static/mark.svg",
         "static/sw.js",
         "templates/offline.html",

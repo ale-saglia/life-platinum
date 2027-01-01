@@ -1,9 +1,10 @@
 # Life Platinum
 
-Bacheca privata di esperienze reali. Mantieni l'app installabile con una sola immagine, senza dipendenze cloud. UI italiana in Jinja, CSS e JavaScript nativo. Evita penalità, streak e gamification economica.
+Keep the private trophy board installable with one image and no cloud dependencies. Use Jinja, CSS and vanilla JavaScript. Avoid penalties, streaks and financial incentives.
 
-- Leggi README.md e docs/ prima di modificare i contratti. Usa Python 3.13 e uv. Versiona uv.lock e le revisioni Alembic.
-- Centralizza le regole in app/domain.py. Ogni lettura e scrittura usa l'identità autenticata. Verifica gli ID incrociati e il mascheramento dei segreti anche su MCP e storico.
-- Chiedi conferma esplicita per i traguardi manuali. Non dedurre risultati da intenzioni, né creare dati personali di esempio nell'istanza.
-- Esegui `uv run pytest`, `uv run ruff check .` e `uv run ruff format --check .`. Per PostgreSQL usa solo un database di prova vuoto. Per modifiche UI verifica mobile e desktop.
-- Mantieni aggiornati documentazione e test. Non pubblicare credenziali, esportazioni, log personali, backup o file di ambiente.
+- Read README.md and docs/ before changing contracts. Use Python 3.13 and uv. Commit uv.lock and Alembic revisions.
+- Keep project documentation in English. Use the [shared catalogs](docs/progetto.md#translations) for all user-facing strings. The public cache version follows the content of app/static and the offline shell. List new cached files in app/static/sw.js.
+- Centralize rules in app/domain.py. Scope all reads and writes to the authenticated user. Test cross-account identifiers and secret masking in MCP and history.
+- Require explicit confirmation for manual achievements. Never infer achievements from intentions or seed personal examples in an installed instance.
+- Run `uv run pytest`, `uv run ruff check .` and `uv run ruff format --check .`. Only use an empty disposable PostgreSQL database for tests. Check mobile and desktop layouts and run `make test-offline` for UI changes.
+- Keep tests and documentation current. Never publish credentials, personal exports, logs, backups or environment files.

@@ -12,6 +12,7 @@ from pydantic import (
     model_validator,
 )
 
+Language = Literal["en", "it"]
 Rarity = Literal["bronze", "silver", "gold", "platinum"]
 Status = Literal["locked", "in_progress", "unlocked"]
 Icon = Literal["star", "peak", "music", "compass", "heart", "bolt", "cup", "moon"]
@@ -30,7 +31,7 @@ class Input(BaseModel):
 class Profile(Input):
     display_name: Name
     timezone: Name = "Europe/Rome"
-    language: Literal["it"] = "it"
+    language: Language = "it"
 
     @field_validator("timezone")
     @classmethod
@@ -38,7 +39,7 @@ class Profile(Input):
         try:
             ZoneInfo(v)
         except (ValueError, ZoneInfoNotFoundError):
-            raise ValueError("Fuso orario non valido")
+            raise ValueError("invalidZone")
         return v
 
 
@@ -49,6 +50,7 @@ class SignIn(BaseModel, extra="forbid"):
 
 class Account(SignIn):
     display_name: Name
+    language: Language | None = None
 
 
 class Setup(Account):
@@ -100,17 +102,15 @@ class Goal(Input):
     @model_validator(mode="after")
     def consistent(self):
         if self.type == "count" and (not self.target or self.rarity == "platinum"):
-            raise ValueError(
-                "Il conteggio richiede un obiettivo positivo e non è disponibile per il platino"
-            )
+            raise ValueError("invalidCount")
         if self.type == "manual" and self.target is not None:
-            raise ValueError("I trofei manuali non hanno un obiettivo numerico")
+            raise ValueError("invalidManual")
         return self
 
 
 class NewTrophy(Goal):
     collection_id: Name | None = Field(
-        default=None, description="Se omesso, usa la collezione predefinita dell’account."
+        default=None, description="Defaults to the account’s default collection."
     )
 
 
@@ -144,7 +144,7 @@ class Progress(Record):
     @model_validator(mode="after")
     def operation(self):
         if (self.delta is None) == (self.value is None) or self.delta == 0:
-            raise ValueError("Indica solo delta positivo oppure value")
+            raise ValueError("invalidDelta")
         return self
 
 

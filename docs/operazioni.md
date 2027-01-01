@@ -1,13 +1,13 @@
-# Installazione e operazioni
+# Installation and operations
 
-## Avvio e aggiornamento
+## Startup and upgrades
 
-Il servizio `app` esegue `alembic upgrade head` prima di Uvicorn.
+The app service runs `alembic upgrade head` before starting Uvicorn.
 
-- `GET /health` controlla solo il processo HTTP e restituisce `{"ok":true}`. È il controllo periodico usato da Docker e non accede al database.
-- `GET /ready` verifica la connessione e la lettura delle tabelle di installazione e sincronizzazione. Usa l'indirizzo configurato in `PUBLIC_URL`. In caso di errore del database restituisce 503. Una richiesta può riattivare un database sospeso. Esegui questo controllo dopo l'aggiornamento o quando serve una diagnosi.
+- `GET /health` checks the HTTP process and returns `{"ok":true}`. Docker uses it periodically without touching the database.
+- `GET /ready` checks database access and reads installation and synchronization tables. Use the origin configured in `PUBLIC_URL`. Database failures return 503. This check can wake a suspended database. Use it after deployment or for diagnostics.
 
-Per un server che si sospende durante l'inattività, lascia che l'app si riattivi al primo utilizzo. Evita richieste periodiche per tenerla attiva. La [copia offline](offline.md) permette di lavorare durante l'attesa. Il proxy deve conservare l'intestazione di risposta `X-Life-Platinum` e rispettare `Cache-Control: no-store`. I client REST e MCP richiedono comunque il server disponibile.
+Allow an idle server to wake on demand. The [offline copy](offline.md) lets users keep working during startup without keep-alive requests. Preserve the `X-Life-Platinum` response header and respect `Cache-Control: no-store` in the proxy. REST and MCP clients need a reachable server.
 
 ```sh
 docker compose ps
@@ -15,18 +15,18 @@ docker compose logs --tail=50 app
 docker compose exec app alembic current
 ```
 
-Prima di aggiornare esegui e controlla un backup. Mantieni la stessa directory e lo stesso nome di progetto Compose per riutilizzare i volumi.
+Back up and verify the database before upgrading. Keep the same Compose directory and project name to reuse volumes.
 
-- **Immagine precompilata** — Segui la [guida di installazione](../README.md#use-the-prebuilt-image). Con `LIFE_PLATINUM_IMAGE=ghcr.io/ale-saglia/life-platinum:latest` nel file `.env`, esegui `docker compose up -d --no-build --pull always --wait app`. Puoi anche fissare un tag `sha-<SHA completo>` o un digest pubblicato. Controlla se la nuova versione richiede aggiornamenti a `compose.yml`.
-- **Sorgenti** — Lascia `LIFE_PLATINUM_IMAGE` vuota e usa `git pull --ff-only` e `docker compose up -d --build --wait`.
+- **Prebuilt image** — Follow the [installation guide](../README.md#use-the-prebuilt-image). With `LIFE_PLATINUM_IMAGE=ghcr.io/ale-saglia/life-platinum:latest` in .env, run `docker compose up -d --no-build --pull always --wait app`. You can pin a published digest or `sha-<full SHA>`. Check the release notes for changes to compose.yml.
+- **Source build** — Leave LIFE_PLATINUM_IMAGE empty, run `git pull --ff-only`, then `docker compose up -d --build --wait`.
 
-Per tornare indietro usa la versione dell'immagine o del codice corrispondente al backup e ripristina lo snapshot. `docker compose down` conserva i volumi. L'opzione `-v` li distrugge.
+To roll back, restore the database snapshot with its matching source or image. `docker compose down` retains volumes. Adding `-v` destroys them.
 
 ## SQLite
 
-Usa un disco locale persistente, una replica e un processo. Evita file SQLite su NFS o SMB. Il volume predefinito è predisposto per UID 10001. Se lo sostituisci con un bind mount, assegna a quell'UID una directory privata e scrivibile.
+Use persistent local storage, one replica and one process. Keep SQLite off NFS and SMB. The default volume supports UID 10001. A bind mount must provide a private directory writable by that UID.
 
-Il comando di backup usa l'API online di SQLite. Scegli un nome diverso ad ogni esecuzione. Il file contiene dati privati di **tutti** gli utenti, hash e credenziali revocabili. Conservalo cifrato anche fuori dall'host.
+Use the SQLite online backup API with a fresh filename for each backup. The file contains private data for **all** users, password hashes and revocable credentials. Encrypt stored copies and keep a copy off the host.
 
 ```sh
 umask 077
@@ -37,7 +37,7 @@ docker compose cp "app:/data/$file" "backups/$file"
 chmod 600 "backups/$file"
 ```
 
-Verifica periodicamente una copia su un'istanza separata. Il comando lascia anche una copia nel volume, da includere nella rotazione. Per ripristinare, salva prima lo stato corrente e **ferma l'app**. La procedura seguente sostituisce l'intero database con il file scelto nella variabile `file`. Usa un file leggibile da UID 10001. Lo streaming su stdin evita problemi con i permessi dell'host.
+Test backups periodically on a separate instance. Include the copy left on the volume in backup rotation. Save the current state and **stop the app** before restoring. This procedure replaces the entire database with the selected file. The container process must be able to read it. Streaming via stdin avoids host permission issues.
 
 ```sh
 docker compose stop app
@@ -45,15 +45,15 @@ docker compose run --rm -T --no-deps app sh -c 'umask 077 && cat > /tmp/restore.
 docker compose up -d --wait
 ```
 
-Il ripristino controlla l'integrità della sorgente e la presenza di una revisione Alembic. Verifica gli account, i conteggi e il diario. Considera di revocare sessioni e token che il ripristino potrebbe riattivare.
+The restore tool verifies source integrity and the presence of an Alembic revision. Check accounts, totals and journal entries afterwards. Consider revoking sessions or tokens that restoration may have reactivated.
 
-## PostgreSQL opzionale
+## Optional PostgreSQL
 
-Per una nuova istanza genera una password esadecimale con `openssl rand -hex 32`. In `.env` inserisci lo stesso valore in entrambe le posizioni. Con password diverse codifica i caratteri riservati nella URL.
+Generate a hexadecimal password with `openssl rand -hex 32`. Put the same value in both places in .env. Percent-encode reserved characters in the URL if using another password format.
 
 ```dotenv
-POSTGRES_PASSWORD=<segreto>
-DATABASE_URL=postgresql://life:<segreto>@db:5432/life
+POSTGRES_PASSWORD=<secret>
+DATABASE_URL=postgresql://life:<secret>@db:5432/life
 ```
 
 ```sh
@@ -61,23 +61,23 @@ docker compose --profile postgres up -d --wait db
 docker compose --profile postgres up -d --build --wait app
 ```
 
-Con l'immagine precompilata sostituisci `--build` con `--no-build --pull always` nel secondo comando.
+For prebuilt images replace `--build` with `--no-build --pull always` in the second command.
 
-Il profilo usa PostgreSQL 17 senza porte pubblicate. Cambiare URL non trasferisce dati. L'export/import JSON consente di spostare la bacheca di ciascun account, ricreando separatamente utenti e credenziali. È possibile indicare un PostgreSQL esterno e omettere il profilo. Configura TLS e controlli di rete sul database esterno.
+The profile uses PostgreSQL 17 with no published ports. Changing the URL leaves existing data behind. Transfer each board via JSON and recreate accounts and credentials separately. For external PostgreSQL, omit the profile and configure TLS and network access controls.
 
-Per salvare un dump e ripristinarlo su un database **vuoto** dedicato, con il servizio database già disponibile e l'app ferma durante il ripristino:
+To back up and restore into a dedicated **empty** database, start the database service first and keep the app stopped during restore.
 
 ```sh
 umask 077
 docker compose --profile postgres exec -T db pg_dump -U life -Fc life > life.dump
-# Sulla destinazione vuota
+# On the empty destination
 docker compose --profile postgres exec -T db pg_restore -U life -d life --no-owner --exit-on-error --single-transaction < life.dump
 docker compose --profile postgres up -d --wait app
 ```
 
-## VPS o homelab con HTTPS
+## VPS or homelab with HTTPS
 
-Usa lo stesso Compose sul server con disco persistente e DNS configurato. Imposta `PUBLIC_URL=https://life.example.org`, sostituendo il dominio. Il proxy sull'host deve conservare l'header Host. Un esempio Caddy per una PWA senza MCP remoto è:
+Use the same Compose project with persistent storage and DNS. Set `PUBLIC_URL=https://life.example.org` with your own domain. Preserve the Host header. This Caddy example keeps remote MCP disabled.
 
 ```caddyfile
 life.example.org {
@@ -86,10 +86,10 @@ life.example.org {
 }
 ```
 
-Rimuovi la regola `respond` solo se vuoi esporre MCP autenticato. Per ChatGPT configura prima il [resource server](mcp.md). Su reti private usa un certificato fidato dai dispositivi. Esponi solo il proxy, limita le richieste in ingresso e non registrare header Authorization, cookie, body o query di ricerca. Aggiungi al proxy un limite per indirizzo reale.
+Remove the respond rule only when exposing authenticated MCP. For ChatGPT, configure the [resource server](mcp.md) first. Use a certificate trusted by your devices on private networks. Expose only the proxy. Limit incoming traffic per real client address. Exclude Authorization headers, cookies, bodies and search queries from logs.
 
-L'app ammette 15 tentativi al minuto per ogni coppia di indirizzo IP e nome utente e 60 al minuto per IP su tutti i nomi utente. Cambio password ed eliminazione dell'account contano negli stessi limiti. La configurazione iniziale ammette 15 tentativi al minuto per solo IP. L'app non legge mai `X-Forwarded-For`, perché il client può falsificarlo. Dietro un proxy generico tutti condividono l'indirizzo del proxy: un solo client può esaurire il tetto comune e bloccare temporaneamente l'accesso a tutti. Un estraneo che conosce un nome utente può inoltre bloccare quel nome.
+Login permits 15 attempts per minute per IP and username pair, and 60 per minute per IP across all usernames. Password changes and account deletion count towards the same limits. Setup permits 15 per minute by IP alone. The app ignores X-Forwarded-For because clients can supply it. Behind a generic proxy all users can appear to share an IP and its total, so one client can temporarily block sign-in for everyone. Limit traffic per real client address at the proxy. A third party who knows a username can still trigger a temporary block for that name.
 
-Su Render, riconosciuto dalla variabile `RENDER=true` che la piattaforma imposta da sola, l'app usa `CF-Connecting-IP`. Cloudflare lo imposta sul traffico pubblico e [respinge le richieste che lo contengono già](https://render.com/articles/host-pocketbase-on-render). Gli indirizzi IPv6 sono raggruppati per /64. Le richieste dalla rete privata di Render non passano da Cloudflare e possono falsificarlo: esegui in quella rete solo servizi fidati. Non impostare `RENDER` altrove.
+On Render, the platform supplies `RENDER=true` and the app reads CF-Connecting-IP. Cloudflare sets this header on public traffic and [rejects requests already containing it](https://render.com/articles/host-pocketbase-on-render). IPv6 clients are grouped by /64. Private Render traffic bypasses Cloudflare and can spoof the header. Run only trusted services on that network. Leave RENDER unset elsewhere.
 
-Proteggi `.env` con permessi 600. Chi controlla Docker o il disco può leggere i dati. Non pubblicare l'output completo di `docker compose config`. Per un hosting a container usa la stessa immagine con una directory persistente su `/data`, oppure PostgreSQL, e passa le variabili dall'ambiente.
+Protect .env with mode 600. Anyone controlling Docker or the disk can read instance data. Keep full docker compose config output private. On a container host, use the same image with persistent /data storage or PostgreSQL and pass settings through the environment.

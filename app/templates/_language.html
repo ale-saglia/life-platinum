@@ -1,0 +1,1 @@
+<label>{{t.language}}<select name="language">{% for code,name in languages.items() %}<option lang="{{code}}" value="{{code}}" {% if code==lang %}selected{% endif %}>{{name}}</option>{% endfor %}</select></label>

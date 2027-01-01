@@ -72,14 +72,27 @@ const LifeSync = (() => {
         body: command ? JSON.stringify(command) : undefined,
         credentials: 'same-origin', cache: 'no-store', signal: abort.signal
       });
-      if (!response.headers.has('X-Life-Platinum') || response.status >= 500 || response.status === 429) throw new TypeError('Server non disponibile');
+      if (!response.headers.has('X-Life-Platinum') || response.status >= 500 || response.status === 429) throw new TypeError('Server unavailable');
       const data = await response.json();
-      if (!response.ok) throw Object.assign(new Error(data.detail), {status:response.status});
+      if (!response.ok) throw Object.assign(new Error(data.detail), {status:response.status,code:data.code});
       if (command ? (!data.id || !data.revision) : data.account !== account) {
-        throw new TypeError('Risposta non valida');
+        throw new TypeError('Invalid response');
       }
+      if (!command) await Locale.catalog(data.language || 'it');
       return data;
     } finally { clearTimeout(timeout); }
+  }
+
+  // Wait out an older in-flight snapshot without touching pending commands.
+  async function preferences(account, {language,timezone}) {
+    if (!available || !await current(account)) return;
+    await navigator.locks.request('life-replay', () => exclusive(async () => {
+      const state = await current(account);
+      if (!state) return;
+      Object.assign(state.board,{language,timezone});
+      await save(state);
+      notify();
+    }));
   }
 
   async function enable(account) {
@@ -113,12 +126,12 @@ const LifeSync = (() => {
   async function enqueue(change) {
     await exclusive(async () => {
       const state = await current(change.account);
-      if (!state) throw Error('Accedi di nuovo per salvare su questo dispositivo.');
+      if (!state) throw Error('signInSave');
       if (state.queue.some(entry => entry.change.key === change.key)) return;
       if (change.id) {
         const previous = state.queue.filter(entry => target(entry.change) === change.id).pop();
         if (previous) change.base = 'after-' + previous.change.key;
-        if (!change.base) throw Error('Ricarica la scheda prima di modificarla.');
+        if (!change.base) throw Error('reloadItem');
       }
       state.queue.push({change});
       await save(state);
@@ -195,7 +208,7 @@ const LifeSync = (() => {
             result = await request(account, command);
           } catch (error) {
             if (![400,404,409,412,413,422].includes(error.status)) throw error;
-            rejected = {key:command.key,error:error.message,status:error.status};
+            rejected = {key:command.key,error:error.code || 'invalid',status:error.status};
             fresh = false;
             break;
           }
@@ -240,5 +253,5 @@ const LifeSync = (() => {
       }
     });
   }
-  return {available, channel, current, active, read, pause, forget, enable, enqueue, sync, resolve, target};
+  return {available, channel, current, active, read, pause, forget, preferences, enable, enqueue, sync, resolve, target};
 })();

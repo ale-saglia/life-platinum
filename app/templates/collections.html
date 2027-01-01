@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from 'ui.html' import glyph,group,pager %}
+{% from 'ui.html' import glyph,group,pager with context %}
 {% block content %}
-<div class="between heading"><h1>Collezioni</h1><a class="button" href="/collections/new">{{glyph('plus')}} Nuova</a></div>
-{% if stats.seasons %}<h2>Campagne</h2><div class="chips">
-{% for season,counts in stats.seasons.items() %}<a href="?season={{season|urlencode}}">{{season}} · {{counts.unlocked}} / {{counts.total}} trofei</a>{% endfor %}</div>{% endif %}
-<div class="chips"><a href="/collections">Tutte le attive</a><a href="?archived=true">Archiviate</a></div>
+<div class="between heading"><h1>{{t.collections}}</h1><a class="button" href="/collections/new">{{glyph('plus')}} {{t.newGroup}}</a></div>
+{% if stats.seasons %}<h2>{{t.seasons}}</h2><div class="chips">
+{% for season,counts in stats.seasons.items() %}<a href="?season={{season|urlencode}}">{{season}} · {{number(counts.unlocked)}} / {{number(counts.total)}} {{t.trophyUnit}}</a>{% endfor %}</div>{% endif %}
+<div class="chips"><a href="/collections">{{t.activeGroups}}</a><a href="?archived=true">{{t.archivedGroups}}</a></div>
 {% if q.season %}<h2>{{q.season}}</h2>{% endif %}
-<div class="groups">{% for c in page['items'] %}{{group(c)}}{% else %}<p>Nessuna collezione qui.</p>{% endfor %}</div>
+<div class="groups">{% for c in page['items'] %}{{group(c)}}{% else %}<p>{{t.emptyGroups}}</p>{% endfor %}</div>
 {{pager(page,request)}}{% endblock %}

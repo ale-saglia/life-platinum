@@ -1,5 +1,6 @@
+{% set version=public_version() -%}
 <!doctype html>
-<html lang="it" data-version="{{public_version()}}">
+<html lang="{{lang}}" data-languages="{{languages|join(' ')}}" data-version="{{version}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,31 +9,32 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
 <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/app.css?v={{public_version()}}">
-<script defer src="/static/sync.js?v={{public_version()}}"></script>
-<script defer src="/static/app.js?v={{public_version()}}"></script>
-{% if shell %}<script defer src="/static/local-view.js?v={{public_version()}}"></script>{% endif %}
-<script defer src="/static/offline.js?v={{public_version()}}"></script>
+<link rel="stylesheet" href="/static/app.css?v={{version}}">
+<script defer src="/static/i18n.js?v={{version}}"></script>
+<script defer src="/static/sync.js?v={{version}}"></script>
+<script defer src="/static/app.js?v={{version}}"></script>
+{% if shell %}<script defer src="/static/local-view.js?v={{version}}"></script>{% endif %}
+<script defer src="/static/offline.js?v={{version}}"></script>
 </head>
-<body data-account="{{me.id if me else ''}}" data-revision="{{revision or ''}}" {% if shell %}data-shell{% endif %}>
-{% from 'ui.html' import glyph %}
-<a class="skip" href="#main">Vai al contenuto</a>
+<body data-account="{{me.id if me else ''}}" data-revision="{{revision or ''}}" {% if shell %}data-shell hidden{% endif %}>
+{% from 'ui.html' import glyph with context %}
+<a class="skip" href="#main">{{t.skip}}</a>
 <header><div class="wrap bar">
 <a class="brand" href="/"><img src="/static/mark.svg" width="36" height="36" alt="">Life Platinum</a>
 {% if me or shell %}
-<nav aria-label="Principale">{% for url,label in nav.items() %}
+<nav aria-label="{{t.navigation}}">{% for url,label in nav.items() %}
 <a href="{{url}}" {% if active==url %}aria-current="page"{% endif %}>{{glyph(['grid','layers','cup','clock','user'][loop.index0])}}{{label}}</a>
 {% endfor %}</nav>
-<a class="avatar" href="/settings" aria-label="Profilo">{{me.display_name[0]|upper if me else 'LP'}}</a>
+<a class="avatar" href="/settings" aria-label="{{t.profile}}">{{me.display_name[0]|upper if me else 'LP'}}</a>
 {% endif %}
 </div></header>
 <aside id="connection" class="wrap" aria-live="polite" hidden>
-<span id="sync-status"></span><a id="open-device" href="/offline">Sul dispositivo</a>
-<button class="sub" id="sync-now" type="button">Sincronizza</button>
+<span id="sync-status"></span><a id="open-device" href="/offline">{{t.onDevice}}</a>
+<button class="sub" id="sync-now" type="button">{{t.syncNow}}</button>
 </aside>
 <main id="main" class="wrap {% block width %}{% endblock %}">
 {% block content %}{% endblock %}
-<noscript>Attiva JavaScript per salvare le modifiche.</noscript>
+<noscript>{{t.enableJS}}</noscript>
 </main>
 <div id="toast" role="status" hidden></div>
 </body></html>

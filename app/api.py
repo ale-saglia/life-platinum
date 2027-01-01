@@ -4,11 +4,10 @@ from fastapi import APIRouter, Query, Response
 
 from app import schemas as s
 from app.auth import Current, Web
-from app.domain import trophy
 from app.models import Achievement, Collection
 from app.portability import Backup, Goals, export_data, export_goals, import_goals, restore
 
-router = APIRouter(prefix="/api/v1", tags=["Bacheca"])
+router = APIRouter(prefix="/api/v1", tags=["Board"])
 
 
 @router.get("/collections")
@@ -42,13 +41,13 @@ def list_achievements(
 
 @router.get("/achievements/{id}")
 def achievement(b: Current, id: str) -> s.TrophyView:
-    return trophy(b.owned(Achievement, id))
+    return b.trophy(b.owned(Achievement, id))
 
 
 @router.get("/achievements/{id}/manage")
 def manage(b: Web, id: str) -> s.TrophyView:
-    """Solo sessione interattiva. Rivela eventuali segreti."""
-    return trophy(b.owned(Achievement, id), True)
+    """Browser session only. Reveals secret details."""
+    return b.trophy(b.owned(Achievement, id), True)
 
 
 @router.post("/achievements", status_code=201)
@@ -88,7 +87,7 @@ def stats(b: Current) -> s.Stats:
 
 @router.get("/export")
 def export(b: Web, response: Response) -> Backup:
-    """Esportazione privata, include i dati segreti."""
+    """Private export including secrets."""
     response.headers["Content-Disposition"] = 'attachment; filename="life-platinum.json"'
     return export_data(b)
 
@@ -100,12 +99,12 @@ def load(b: Web, data: Backup) -> s.Stats:
 
 @router.get("/export/goals")
 def goals(b: Web, response: Response) -> Goals:
-    """Collezioni attive e obiettivi, anche segreti, senza dati di avanzamento."""
+    """Active collections and goals, including secrets, without progress."""
     response.headers["Content-Disposition"] = 'attachment; filename="life-platinum-goals.json"'
     return export_goals(b)
 
 
 @router.post("/import/goals", status_code=201)
 def add_goals(b: Web, data: Goals) -> s.Stats:
-    """Aggiunge nuove collezioni senza modificare quelle esistenti."""
+    """Add new collections and leave existing ones intact."""
     return import_goals(b, data)

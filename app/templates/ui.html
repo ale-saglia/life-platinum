@@ -29,44 +29,44 @@
 
 {% macro group(c) %}
 <article class="card group">
-<div class="between"><span class="symbol">{{glyph(c.icon)}}</span><small>{{c.season or 'Sempre'}} {% if c.platinum=='unlocked' %} · Platino ✓{% endif %}</small></div>
+<div class="between"><span class="symbol">{{glyph(c.icon)}}</span><small>{{c.season or t.always}} {% if c.platinum=='unlocked' %} · {{t.platinum}} ✓{% endif %}</small></div>
 <h3><a href="/achievements?collection_id={{c.id}}{% if c.archived_at %}&archived=true{% endif %}">{{c.name}}</a></h3>
 {% if c.description %}<p>{{c.description}}</p>{% endif %}
-<div class="between"><small>{{c.completed}} / {{c.required}} obbligatori</small><a class="quiet" href="/collections/{{c.id}}/edit">Modifica</a></div>
-<progress aria-label="Progresso per il platino" value="{{c.completed}}" max="{{c.required or 1}}"></progress>
+<div class="between"><small>{{number(c.completed)}} / {{number(c.required)}} {{t.required}}</small><a class="quiet" href="/collections/{{c.id}}/edit">{{t.edit}}</a></div>
+<progress aria-label="{{t.platinumProgress}}" value="{{c.completed}}" max="{{c.required or 1}}"></progress>
 </article>{% endmacro %}
 
 {% macro row(a) %}
 <a href="/achievements/{{a.id}}" class="row">
 <span class="symbol {{a.rarity}}">{{glyph('lock' if a.masked else a.icon)}}</span>
-<span class="grow"><b>{{a.title}}</b><small><span class="{{a.rarity}}">{{rarity[a.rarity]}}</span> · {{states[a.status]}}{% if not a.required_for_platinum %} · Bonus{% endif %}</small>
-{% if a.target %}<progress aria-label="Avanzamento" value="{{a.progress}}" max="{{a.target}}"></progress>{% endif %}</span>
-{% if a.target %}<small>{{a.progress}} / {{a.target}}</small>{% endif %}{{glyph('check' if a.unlocked_at else 'right')}}</a>{% endmacro %}
+<span class="grow"><b>{{a.title}}</b><small><span class="{{a.rarity}}">{{rarity[a.rarity]}}</span> · {{states[a.status]}}{% if not a.required_for_platinum %} · {{t.bonus}}{% endif %}</small>
+{% if a.target %}<progress aria-label="{{t.advance}}" value="{{a.progress}}" max="{{a.target}}"></progress>{% endif %}</span>
+{% if a.target %}<small>{{number(a.progress)}} / {{number(a.target)}}</small>{% endif %}{{glyph('check' if a.unlocked_at else 'right')}}</a>{% endmacro %}
 
 {% macro journal(items,local,detail=false) %}
 <div class="card list">{% for e in items %}
 <div class="row"><span class="symbol {{e.rarity}}">{{glyph(e.icon)}}</span>
 <div class="grow"><a href="/achievements/{{e.achievement_id}}"><b>{{e.title}}</b></a>
-<small>{{events[e.event_type]}}{% if e.event_type in ['correction','progress'] %} · {{e.value}}{% endif %} · {{e.occurred_on.strftime('%d/%m/%Y')}}</small>
-{% if detail %}<small>Registrato il {{local(e.created_at)}} · {{e.source|upper}}</small>
+<small>{{events[e.event_type]}}{% if e.event_type in ['correction','progress'] %} · {{number(e.value)}}{% endif %} · {{day(e.occurred_on)}}</small>
+{% if detail %}<small>{{t.recorded}} {{local(e.created_at)}} · {{e.source|upper}}</small>
 {% if e.note %}<p>{{e.note}}</p>{% endif %}
-{% if e.evidence_url %}<a href="{{e.evidence_url}}" rel="noreferrer" target="_blank">Vedi prova ↗</a>{% endif %}{% endif %}</div></div>
-{% else %}<p class="empty">Qui troverai le tue conquiste.</p>{% endfor %}</div>{% endmacro %}
+{% if e.evidence_url %}<a href="{{e.evidence_url}}" rel="noreferrer" target="_blank">{{t.viewEvidence}} ↗</a>{% endif %}{% endif %}</div></div>
+{% else %}<p class="empty">{{t.journalEmpty}}</p>{% endfor %}</div>{% endmacro %}
 
 {% macro pager(page,request) %}
 <div class="between">
-{% if page.offset %}<a href="?{{dict(request.query_params, offset=[0,page.offset-page.limit]|max)|urlencode}}">← Indietro</a>{% endif %}
-{% if page.offset+page.limit < page.total %}<a href="?{{dict(request.query_params, offset=page.offset+page.limit)|urlencode}}">Avanti →</a>{% endif %}</div>
+{% if page.offset %}<a href="?{{dict(request.query_params, offset=[0,page.offset-page.limit]|max)|urlencode}}">← {{t.back}}</a>{% endif %}
+{% if page.offset+page.limit < page.total %}<a href="?{{dict(request.query_params, offset=page.offset+page.limit)|urlencode}}">{{t.next}} →</a>{% endif %}</div>
 {% endmacro %}
 
 {% macro icon_picker(current) %}
-<fieldset><legend>Icona</legend><div class="picker">{% for key,name in icons.items() %}
+<fieldset><legend>{{t.icon}}</legend><div class="picker">{% for key,name in icons.items() %}
 <label title="{{name}}"><input type="radio" name="icon" value="{{key}}" {% if key==current %}checked{% endif %} aria-label="{{name}}">{{glyph(key)}}</label>
 {% endfor %}</div></fieldset>
 {% endmacro %}
 
 {% macro archive(obj,kind,dest) %}
-<form data-api="/{{kind}}/{{obj.id}}" data-method="PATCH" data-next="{{dest}}" data-confirm="Confermi la modifica dell’archivio?">
+<form data-api="/{{kind}}/{{obj.id}}" data-method="PATCH" data-next="{{dest}}" data-confirm="{{t.confirmArchive}}">
 <input type="hidden" name="archived" data-bool value="{{'false' if obj.archived_at else 'true'}}">
-<button class="sub">{{'Ripristina' if obj.archived_at else 'Archivia'}}</button></form>
+<button class="sub">{{t.restore if obj.archived_at else t.archiveAction}}</button></form>
 {% endmacro %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% from 'ui.html' import icon_picker,archive %}
+{% from 'ui.html' import icon_picker,archive with context %}
 {% block width %}narrow{% endblock %}
 {% block content %}
-<a href="/achievements{{'/'+a.id if a else ''}}">← Trofei</a><h1>{{'Modifica trofeo' if a else 'Nuovo trofeo'}}</h1>
+<a href="/achievements{{'/'+a.id if a else ''}}">← {{t.trophies}}</a><h1>{{t.editTrophy if a else t.newTrophy}}</h1>
 {% include "_achievement_fields.html" %}
 {% if a %}{{archive(a,'achievements','/achievements')}}{% endif %}{% endblock %}

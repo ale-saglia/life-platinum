@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% from 'ui.html' import icon_picker,archive %}
+{% from 'ui.html' import icon_picker,archive with context %}
 {% block width %}narrow{% endblock %}
 {% block content %}{% set c=collection %}
-<a href="/collections">← Collezioni</a>
-<h1>{{'Modifica collezione' if c else 'Nuova collezione'}}</h1>
+<a href="/collections">← {{t.collections}}</a>
+<h1>{{t.editCollection if c else t.newCollection}}</h1>
 {% include "_collection_fields.html" %}
 {% if c and not c.is_default %}{{archive(c,'collections','/collections')}}{% endif %}{% endblock %}

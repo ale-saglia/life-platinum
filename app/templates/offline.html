@@ -1,19 +1,19 @@
 {% extends "base.html" %}
-{% from 'ui.html' import glyph,icon_picker,medal %}
-{% from '_activity.html' import activity %}
+{% from 'ui.html' import glyph,icon_picker,medal with context %}
+{% from '_activity.html' import activity with context %}
 {% block content %}
 <section id="waiting" class="card welcome">
   <span class="symbol">{{glyph('compass')}}</span>
   <h1>Life Platinum</h1>
-  <p id="offline-info">Apertura della bacheca…</p>
-  <a href="/">Riprova</a>
+  <p id="offline-info">{{t.opening}}</p>
+  <a href="/">{{t.retry}}</a>
 </section>
 <section id="pending" class="card" hidden></section>
 <div id="local-view"></div>
 <template id="local-home">
-  <div class="between heading"><h1>Bacheca</h1><a class="button" href="/achievements/new">{{glyph('plus')}} Nuovo trofeo</a></div>
-  <section class="hero"><div class="eyebrow">Trofei confermati</div>
-    <div class="score"></div><div class="meter"><progress aria-label="Progresso confermato"></progress></div>
+  <div class="between heading"><h1>{{t.board}}</h1><a class="button" href="/achievements/new">{{glyph('plus')}} {{t.newTrophy}}</a></div>
+  <section class="hero"><div class="eyebrow">{{t.confirmedTrophies}}</div>
+    <div class="score"></div><div class="meter"><progress aria-label="{{t.confirmedProgress}}"></progress></div>
   </section>
   <div class="rarities">
   {% for key,label in rarity.items() %}<a class="card" href="/achievements?rarity={{key}}&status=unlocked">{{medal(key)}}<div><small class="{{key}}">{{label}}</small><strong data-count="{{key}}"></strong></div></a>{% endfor %}

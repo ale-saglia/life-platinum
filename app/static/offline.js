@@ -21,7 +21,7 @@ const Device = (() => {
 
   function unavailable(error) {
     console.warn('Life Platinum offline:',error.name);
-    message('Memoria locale non disponibile. Riprova senza chiudere la pagina.');
+    message(t.noStorage);
   }
 
   function locked() {
@@ -31,39 +31,42 @@ const Device = (() => {
       pending.replaceChildren();
       pending.hidden = true;
       waiting.hidden = false;
-      document.querySelector('#offline-info').textContent =
-        'Copia offline non disponibile. Accedi online e attivala da Profilo su questo dispositivo.';
+      document.querySelector('#offline-info').textContent = t.noCopy;
       waiting.querySelector('a').href = '/login';
-      waiting.querySelector('a').textContent = 'Accedi online';
+      waiting.querySelector('a').textContent = t.onlineLogin;
     }
     if (owner()) {
-      message('Accedi di nuovo per sincronizzare.');
+      message(t.signInSync);
       document.querySelector('#open-device').href = '/login';
-      document.querySelector('#open-device').textContent = 'Accedi';
+      document.querySelector('#open-device').textContent = t.signIn;
     }
   }
 
   function display(state) {
     if (!state) return locked();
+    if (shell && !dirty && state.board.language && state.board.language !== document.documentElement.lang) {
+      location.reload();
+      return;
+    }
     clearTimeout(expiry);
     const remaining = Date.parse(state.board.expires) - Date.now();
     expiry = setTimeout(() => refresh().catch(unavailable), Math.min(remaining + 50, 2147483647));
     const total = state.queue.length;
-    const age = new Date(state.updated).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'});
-    const label = !navigator.onLine ? 'Offline' : connected ? 'Online' : 'Copia locale';
-    const detail = state.queue[0]?.error ? 'Verifica richiesta' : total ? total + ' in attesa' : age;
+    const age = new Date(state.updated).toLocaleString(document.documentElement.lang,{dateStyle:'short',timeStyle:'short'});
+    const label = !navigator.onLine ? t.offline : connected ? t.online : t.copy;
+    const detail = state.queue[0]?.error ? t.review : total ? Locale.number(total) + ' ' + t.waiting : age;
     message(label + ' · ' + detail);
     banner.hidden = !shell && connected && !total && navigator.onLine;
     if (deviceButton) {
-      deviceButton.textContent = 'Disattiva e rimuovi la copia';
+      deviceButton.textContent = t.disable;
       deviceButton.disabled = false;
     }
     if (shell) {
       waiting.hidden = true;
       LocalView.pending(pending,state,resolve);
-      if (!dirty) LocalView.render(view,state);
+      if (!dirty && !view.querySelector('form :focus')) LocalView.render(view,state);
       const link = document.querySelector('#open-device');
-      link.textContent = connected ? 'Apri online' : 'Bacheca';
+      link.textContent = connected ? t.openOnline : t.board;
       link.href = connected ? '/?online=1' : '/';
     }
   }
@@ -74,8 +77,8 @@ const Device = (() => {
     if (!state && !shell) {
       if (await LifeSync.read(owner())) locked();
       else if (deviceButton) {
-        deviceStatus.textContent = 'Accesso offline disattivato';
-        deviceButton.textContent = 'Attiva offline';
+        deviceStatus.textContent = t.disabled;
+        deviceButton.textContent = t.enableOffline;
         deviceButton.disabled = false;
         banner.hidden = true;
       }
@@ -99,11 +102,11 @@ const Device = (() => {
     syncButton.disabled = true;
     try {
       if (!await LifeSync.read(owner())) return;
-      if (navigator.onLine) message('Sincronizzazione in corso…');
+      if (navigator.onLine) message(t.syncing);
       const response = await LifeSync.sync(owner());
       if (response.locked) return locked();
       connected = !response.offline;
-      await refresh();
+      if (connected || response.applied) await refresh();
       if (!connected) retry((await LifeSync.current(owner()))?.queue.length);
       else {
         delay = 2000;
@@ -119,8 +122,8 @@ const Device = (() => {
 
   async function resolve(key, retryChange) {
     const prompt = retryChange
-      ? 'Applicare la tua modifica alla versione aggiornata del server?'
-      : 'Scartare questa modifica e quelle che dipendono da essa?';
+      ? t.confirmApply
+      : t.confirmDiscard;
     if (!confirm(prompt)) return;
     await LifeSync.resolve(owner(),key,retryChange);
     await refresh();
@@ -134,7 +137,7 @@ const Device = (() => {
     const change = {kind,key,account:owner(),data};
     if (id) Object.assign(change,{id,base:form.dataset.revision || page.dataset.revision});
     await LifeSync.enqueue(change);
-    message('Salvato sul dispositivo · In attesa');
+    message(t.savedLocally);
     // Keep the app usable even if a cold server accepts connections very slowly.
     const response = await Promise.race([
       LifeSync.sync(owner(),key),
@@ -156,25 +159,25 @@ const Device = (() => {
       const current = await LifeSync.read(owner());
       if (current) {
         if (!confirm(current.queue.length
-            ? 'Eliminare la copia locale e le modifiche non inviate?'
-            : 'Rimuovere i dati offline da questo dispositivo?')) return;
+            ? t.removePending
+            : t.removeData)) return;
         await LifeSync.forget(owner());
       } else {
-        deviceStatus.textContent = 'Preparazione della copia locale…';
+        deviceStatus.textContent = t.preparing;
         const worker = await Promise.race([workerReady,new Promise(resolve => setTimeout(resolve,10000))]);
-        if (!worker || !await caches.match('/offline')) throw Error('Aggiorna la pagina per completare l’installazione offline.');
+        if (!worker || !await caches.match('/offline')) throw Error(t.reload);
         await LifeSync.enable(owner());
         connected = true;
       }
       await refresh();
     } catch (error) {
-      deviceStatus.textContent = error.name === 'Error' ? error.message : 'Connessione o spazio insufficiente. Riprova online.';
+      deviceStatus.textContent = error.name === 'Error' ? error.message : t.storageError;
     } finally { deviceButton.disabled = false; }
   }
 
   async function start() {
     if (!LifeSync.available || !('serviceWorker' in navigator)) {
-      if (deviceStatus) deviceStatus.textContent = 'Serve un browser compatibile su HTTPS o localhost.';
+      if (deviceStatus) deviceStatus.textContent = t.unsupported;
       if (shell) locked();
       return;
     }
@@ -207,6 +210,14 @@ const Device = (() => {
     await refresh();
     await run();
   }
-  window.addEventListener('DOMContentLoaded',() => start().catch(unavailable));
+  translationsReady.then(() => start().catch(unavailable)).catch(() => {
+    // A missing catalog must never submit a form or expose an unfilled shell.
+    const retry = document.createElement('a');
+    retry.href = '/';
+    retry.textContent = '↻ Life Platinum';
+    if (shell) page.replaceChildren(retry);
+    else page.prepend(retry);
+    page.hidden = false;
+  });
   return {submit};
 })();
