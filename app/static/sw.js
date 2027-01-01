@@ -43,12 +43,14 @@ async function navigate(request) {
   const local = await LifeSync.current().catch(() => null);
   const url = new URL(request.url);
   const allowWait = url.searchParams.has('online') || url.pathname === '/login';
-  // Pending items can still have local IDs that do not exist on the server.
-  if (!allowWait && local?.queue.length && url.pathname !== '/settings') {
+  // The local copy has no editor, so give the server more time before explaining that.
+  const editor = /\/(new|edit)$/.test(url.pathname);
+  // Only the local page can show pending work.
+  if (!allowWait && !editor && local?.queue.length && url.pathname !== '/settings') {
     const cached = await openShell();
     if (cached) return cached;
   }
-  const timer = setTimeout(() => controller.abort(), local && !allowWait ? 450 : 90000);
+  const timer = setTimeout(() => controller.abort(), !local || allowWait ? 90000 : editor ? 5000 : 450);
   try {
     const response = await fetch(request, {signal:controller.signal});
     if (response.status < 500 && (!local || response.headers.has('X-Life-Platinum'))) return response;

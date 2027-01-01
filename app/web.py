@@ -40,13 +40,7 @@ def view_context(lang):
 
 
 def shell_context():
-    return view_context(None) | {
-        "shell": True,
-        "q": {},
-        "a": None,
-        "collection": None,
-        "groups": [],
-    }
+    return view_context(None) | {"shell": True}
 
 
 def public_files(directory):

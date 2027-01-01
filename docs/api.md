@@ -26,6 +26,7 @@ Both endpoints require a browser session. The PWA sends `X-Life-Account` to dete
 
 - `GET /offline` returns the account ID, session expiration, language, time zone, collections and trophies with revisions, statistics and up to 100 recent events. Locked secrets stay masked.
 - `POST /offline` applies one operation. Send `account`, `key`, `kind` and `data` as specified in OpenAPI. Include `id` and the last known revision in `base` for existing resources. Use the same key in `data.idempotency_key` for progress, unlocks and corrections.
+- The web app sends only `progress` and `unlock`. The other kinds remain for queues saved by version 0.2.0 and may be removed in a later version. Use the regular endpoints for new integrations.
 - An identical retry returns the original ID and revision with `replayed: true`. Reusing a key for another operation returns 409. A stale revision returns 412 and requires user review.
 
 ## Board

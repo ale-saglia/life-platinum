@@ -142,9 +142,9 @@ The current development version supports English and Italian. Setup and sign-in 
 
 ### Offline access
 
-On a trusted device, open the installed app while connected and choose **Profile → Offline access → Enable offline access**. Wait for the first sync. Reopen the app in airplane mode to try it. You can create collections and trophies, log progress, confirm unlocks and correct mistakes. If the server is slow to start, the app opens your local board and retries in the background while you use it.
+On a trusted device, open the installed app while connected and choose **Profile → Offline access → Enable offline access**. Wait for the first sync. Reopen the app in airplane mode to try it. You can browse your board, log progress and confirm unlocks on existing trophies. Creating, editing, archiving and correcting need a connection. If the server is slow to start, the app opens your local board and retries in the background while you use it.
 
-Pending changes live in this browser until the server confirms them. Reopen the app when connected to finish syncing. Resolve conflicting edits under **Pending changes**. Signing out removes the local copy, including unsent changes. Read the [offline guide](docs/offline.md) for privacy, recovery and testing.
+Pending changes live in this browser until the server confirms them. Reopen the app when connected to finish syncing. Resolve conflicts under **Pending changes**. Signing out removes the local copy, including unsent changes. Read the [offline guide](docs/offline.md) for privacy, recovery and testing.
 
 The container checks `GET /health` without querying the database. Use `GET /ready` to check database access after deployment. No keep-alive service is needed.
 

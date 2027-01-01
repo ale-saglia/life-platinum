@@ -25,6 +25,8 @@ LOGIN = "offline-test"
 # The app has loaded its texts and, in the offline shell, filled them in.
 READY = "() => document.readyState === 'complete' && typeof t !== 'undefined' && !!t && !document.body.hidden"
 
+ONLINE_ONLY = "Creare, modificare, archiviare e correggere richiede la connessione."
+
 # Control the exact moment of a lost response or a slow snapshot. Replay from the
 # worker would bypass these hooks, so these scenarios turn off background sync.
 HOOKS = """
@@ -123,6 +125,63 @@ class Driver:
         self.until(READY)
 
 
+def create(d, resource, **data):
+    response = d.page.request.post(
+        f"{d.base}/api/v1/{resource}", headers={"X-Life-CSRF": "1"}, data=data
+    )
+    assert response.ok, response.text()
+    return response.json()["id"]
+
+
+def find(board, id):
+    return next(x for x in board["achievements"] + board["collections"] if x["id"] == id)
+
+
+def needs_connection(d, path, label):
+    """The local copy explains what needs a connection and offers no form for it."""
+    d.visit(path)
+    d.page.locator("#local-view").get_by_text(ONLINE_ONLY, exact=True).wait_for()
+    assert not d.page.locator("form[data-api]").count(), path
+    assert d.page.locator("h1:visible").inner_text() == label
+
+
+def interrupted(d, path, button, values, server=None):
+    """Lose the connection with the form open, then save the same text later."""
+    page = d.page
+    d.online(path)
+    form = page.locator("form[data-api]").filter(
+        has=page.get_by_role("button", name=button, exact=True, include_hidden=True)
+    )
+    if not form.is_visible():
+        form.locator("xpath=..").locator("summary").click()
+    for name, value in values.items():
+        form.locator(f'[name="{name}"]').fill(value)
+    for box in form.locator('[name="confirmed"]').all():
+        box.check()
+    if server:
+        server.send_signal(signal.SIGSTOP)
+    else:
+        page.context.set_offline(True)
+    try:
+        form.get_by_role("button", name=button, exact=True).click()
+        alert = form.get_by_role("alert")
+        alert.filter(has_text="Questa modifica richiede la connessione").wait_for()
+        for name, value in values.items():
+            assert form.locator(f'[name="{name}"]').input_value() == value, name
+        assert not page.evaluate("async () => (await LifeSync.current()).queue.length")
+    finally:
+        if server:
+            server.send_signal(signal.SIGCONT)
+        else:
+            page.context.set_offline(False)
+    if not server:
+        form.get_by_role("button", name=button, exact=True).click()
+    # A stalled request completes by itself and must not be sent twice.
+    d.until("path => location.pathname + location.search !== path", path + "?online=1")
+    d.until(READY)
+    return d.synchronized()
+
+
 def offline_board(d, key, password, server):
     page = d.page
     d.visit("/")
@@ -144,6 +203,18 @@ def offline_board(d, key, password, server):
     d.text("0 / 1,000")
     english_path = d.until("() => location.pathname")
     assert re.fullmatch(r"/achievements/[0-9a-f-]{36}", english_path), english_path
+    route = create(
+        d,
+        "achievements",
+        title="Offline route",
+        criterion="Visit three lakes",
+        rarity="bronze",
+        type="count",
+        target=3,
+    )
+    manual = create(
+        d, "achievements", title="Offline manual", criterion="Sing on stage", rarity="bronze"
+    )
     d.online("/settings")
     d.press("Enable offline access")
     d.text("Disable and remove copy")
@@ -175,32 +246,22 @@ def offline_board(d, key, password, server):
     page.locator("#pending").wait_for()
     d.visit("/")
     page.locator("#local-view .hero").wait_for()
-    d.visit("/collections/new")
-    d.fill("name", "Offline collection")
-    d.queue("Salva collezione", 2)
-    page.get_by_role("link", name="Offline collection").click()
-    page.get_by_role("link", name="Nuovo trofeo").click()
-    d.fill("title", "Offline route")
-    d.fill("criterion", "Visit three lakes")
-    page.locator('select[name="type"]').select_option("count")
-    d.fill("target", "3")
-    d.queue("Salva trofeo", 3)
-    page.locator(".row", has_text="Offline route").click()
+    needs_connection(d, "/collections/new", "Nuova collezione")
+    needs_connection(d, "/achievements/new", "Nuovo trofeo")
+    needs_connection(d, english_path + "/edit", "Modifica trofeo")
+    d.visit("/achievements/" + route)
+    assert page.locator("form[data-api]").count() == 1
     d.fill("delta", "2")
-    d.queue("Aggiungi progresso", 4)
+    d.queue("Aggiungi progresso", 2)
     page.reload()
     page.locator(".row", has_text="2 / 3").wait_for()
     page.locator(".row", has_text="Offline route").click()
     page.locator('input[name="delta"]').first.wait_for()
-    d.queue("Aggiungi progresso", 5)
-    d.visit("/achievements/new")
-    d.fill("title", "Offline manual")
-    d.fill("criterion", "Sing on stage")
-    d.queue("Salva trofeo", 6)
+    d.queue("Aggiungi progresso", 3)
     page.locator(".row", has_text="Offline manual").click()
     page.locator('[name="confirmed"]').first.check()
-    d.queue("Sblocca trofeo", 7)
-    d.until("() => document.querySelector('#pending').childElementCount === 8")
+    d.queue("Sblocca trofeo", 4)
+    d.until("() => document.querySelector('#pending').childElementCount === 5")
     page.set_viewport_size({"width": 1280, "height": 920})
     d.visit("/")
     page.locator("#local-view .hero").wait_for()
@@ -208,7 +269,8 @@ def offline_board(d, key, password, server):
 
     board = d.synchronized()
     assert board["stats"]["unlocked"] == 2 and len(board["history"]) == 4, board["stats"]
-    assert len(board["collections"]) == 2 and len(board["achievements"]) == 3
+    assert len(board["collections"]) == 1 and len(board["achievements"]) == 3
+    assert find(board, route)["progress"] == 3 and find(board, manual)["unlocked_at"]
     assert board["language"] == "it"
     saved = next(a for a in board["achievements"] if a["title"] == title)
     assert saved["progress"] == 20
@@ -226,19 +288,20 @@ def offline_board(d, key, password, server):
         server.send_signal(signal.SIGCONT)
     d.text("Apri online")
 
-    # An edit from another client must stop replay until the user decides.
-    path = "/achievements/" + next(a["id"] for a in board["achievements"] if a["target"] == 3)
-    page.context.set_offline(True)
-    d.visit(path + "/edit")
-    d.fill("title", "Local name")
-    d.queue("Salva trofeo", 1)
-    rename(d, path, "Remote name")
-    page.context.set_offline(False)
-    page.locator(".conflict", has_text="Remote name").wait_for()
-    d.text("Questo elemento è cambiato sul server. Controlla la versione aggiornata.")
-    d.press("Applica la mia modifica")
-    board = d.synchronized()
-    assert next(a for a in board["achievements"] if a["target"] == 3)["title"] == "Local name"
+    # Everything else is saved online, and a lost connection keeps the typed text.
+    board = interrupted(
+        d, "/achievements/new", "Salva trofeo", {"title": "Typed once", "criterion": "Keep me"}
+    )
+    assert [a["title"] for a in board["achievements"]].count("Typed once") == 1
+    path = "/achievements/" + route
+    board = interrupted(d, path + "/edit", "Salva trofeo", {"title": "Edited online"})
+    assert find(board, route)["title"] == "Edited online"
+    board = interrupted(d, path, "Registra correzione", {"value": "1", "note": "Counted twice"})
+    assert find(board, route)["progress"] == 1 and len(board["history"]) == 5
+    board = interrupted(d, "/collections/new", "Salva collezione", {"name": "Slow server"}, server)
+    assert [c["name"] for c in board["collections"]].count("Slow server") == 1
+    board = interrupted(d, path + "/edit", "Archivia", {})
+    assert find(board, route)["archived_at"]
 
     d.online("/settings")
     d.press("Esci")
@@ -248,7 +311,7 @@ def offline_board(d, key, password, server):
     page.context.set_offline(True)
     d.visit("/")
     d.text("Sign in online")
-    assert "Offline route" not in page.inner_text("body")
+    assert "Edited online" not in page.inner_text("body")
     page.context.set_offline(False)
     d.sign_in(password)
     assert page.locator("html").get_attribute("lang") == "it"
@@ -272,58 +335,21 @@ def redraw(d):
     d.until("() => document.querySelector('#sync-status').textContent !== 'test-redraw'")
 
 
-def recovery(d, password, files):
-    page = d.page
-    d.sign_in(password)
+def enable(d):
     d.until("() => navigator.serviceWorker.ready.then(Boolean)")
     d.online("/settings")
     d.press("Attiva offline")
     d.text("Disattiva e rimuovi la copia")
-    board = d.synchronized()
-    events = len(board["history"])
+    return d.synchronized()
 
-    def trophy(state):
-        return next(a for a in state["achievements"] if a["target"] == 3)
 
-    path = "/achievements/" + trophy(board)["id"]
-
-    # Drop a successful POST response before the page can read its receipt.
-    d.online(path)
-    page.evaluate("sessionStorage.setItem('test-lose', 'true')")
-    page.get_by_text("Correggi un errore", exact=True).click()
-    d.fill("value", "1")
-    d.fill("note", "Counted twice")
-    page.locator('[name="confirmed"]').check()
-    d.press("Registra correzione")
-    d.until("() => sessionStorage.getItem('test-lost') && location.pathname === '/offline'")
-    board = d.synchronized()
-    assert len(board["history"]) == events + 1
-    assert trophy(board)["progress"] == 1
-
-    # Two edits of one trophy wait on the device while another client renames it.
-    page.context.set_offline(True)
-    d.visit(path + "/edit")
-    d.fill("title", "Local draft")
-    d.queue("Salva trofeo", 1)
-    d.visit(path)
-    d.fill("delta", "1")
-    d.queue("Aggiungi progresso", 2)
-    rename(d, path, "Remote draft")
-    page.evaluate("sessionStorage.setItem('test-hold', 'true')")
-    page.context.set_offline(False)
-    d.until("() => sessionStorage.getItem('test-held')")
-    # Never offer a decision against the state that preceded the other edit.
-    redraw(d)
-    assert not page.locator(".conflict").count(), page.locator(".conflict").inner_text()
-    page.evaluate("sessionStorage.removeItem('test-hold')")
-    page.locator(".conflict", has_text="Remote draft").wait_for()
-
-    # A release that only changes CSS must reach the browser and keep the queue.
+def release(d, files):
+    """Publish changed CSS. It must reach the browser and keep the queue."""
+    page = d.page
     before = page.evaluate("document.documentElement.dataset.version")
     queued = page.evaluate("async () => (await LifeSync.current()).queue")
-    assert len(queued) == 2
     with (files / "app/static/app.css").open("a") as css:
-        css.write("\n:root { --offline-test: updated }\n")
+        css.write(f"\n:root {{ --offline-test: after-{before} }}\n")
     page.reload()
     d.until(
         """async before => {
@@ -337,8 +363,47 @@ def recovery(d, password, files):
     d.visit("/")
     assert page.evaluate("document.documentElement.dataset.version") != before
     style = "getComputedStyle(document.documentElement).getPropertyValue('--offline-test').trim()"
-    assert page.evaluate(style) == "updated"
+    assert page.evaluate(style) == "after-" + before
     assert page.evaluate("async () => (await LifeSync.current()).queue") == queued
+
+
+def recovery(d, password, files):
+    page = d.page
+    d.sign_in(password)
+    board = enable(d)
+    events = len(board["history"])
+    id = next(a["id"] for a in board["achievements"] if a["target"] == 1000)
+    path = "/achievements/" + id
+
+    # Drop a successful POST response before the page can read its receipt.
+    d.online(path)
+    page.evaluate("sessionStorage.setItem('test-lose', 'true')")
+    d.press("Aggiungi progresso")
+    d.until("() => sessionStorage.getItem('test-lost') && location.pathname === '/offline'")
+    board = d.synchronized()
+    assert len(board["history"]) == events + 1
+    assert find(board, id)["progress"] == 21
+
+    # Two updates of one trophy wait on the device while another client renames it.
+    page.context.set_offline(True)
+    d.visit(path)
+    d.queue("Aggiungi progresso", 1)
+    d.visit(path)
+    d.fill("delta", "2")
+    d.queue("Aggiungi progresso", 2)
+    page.locator(".row", has_text="24 / 1.000").wait_for()
+    rename(d, path, "Remote draft")
+    page.evaluate("sessionStorage.setItem('test-hold', 'true')")
+    page.context.set_offline(False)
+    d.until("() => sessionStorage.getItem('test-held')")
+    # Never offer a decision against the state that preceded the other edit.
+    redraw(d)
+    assert not page.locator(".conflict").count(), page.locator(".conflict").inner_text()
+    page.evaluate("sessionStorage.removeItem('test-hold')")
+    page.locator(".conflict", has_text="Remote draft").wait_for()
+    d.text("Questo elemento è cambiato sul server. Controlla la versione aggiornata.")
+
+    release(d, files)
     page.context.set_offline(False)
 
     # A refresh while the button is held down must not swallow the click.
@@ -349,8 +414,130 @@ def recovery(d, password, files):
     redraw(d)
     page.mouse.up()
     board = d.synchronized()
-    assert trophy(board)["title"] == "Local draft" and trophy(board)["progress"] == 2
-    assert len(board["history"]) == events + 2
+    assert find(board, id)["title"] == "Remote draft" and find(board, id)["progress"] == 24
+    assert len(board["history"]) == events + 3
+
+
+def upgrade(d, password, files):
+    """Replay a full queue saved by 0.2.0, which also stored creations and edits offline."""
+    page = d.page
+    d.sign_in(password)
+    goal = {"criterion": "Done", "rarity": "bronze", "type": "count", "target": 9}
+    count = create(d, "achievements", title="Old count", **goal)
+    edited = create(d, "achievements", title="Old name", **goal)
+    group = create(d, "collections", name="Old group")
+    full = create(d, "collections", name="Has platinum")
+    create(d, "achievements", title="First", criterion="All", rarity="platinum", collection_id=full)
+    board = enable(d)
+    events = len(board["history"])
+    page.context.set_offline(True)
+    d.visit("/")
+
+    def entry(kind, key, data, id=None, base=None):
+        key = "upgrade-" + key
+        if kind in ("progress", "corrections"):
+            data = data | {"idempotency_key": key, "occurred_on": "2024-12-17"}
+        change = {"kind": kind, "key": key, "account": board["account"], "data": data}
+        return {"change": change | ({"id": id, "base": base} if id else {})}
+
+    def after(key):
+        return "after-upgrade-" + key
+
+    new = goal | {"description": "", "icon": "star", "required_for_platinum": True}
+    queue = [
+        entry("newCollection", "group", {"name": "Made offline", "season": "", "icon": "peak"}),
+        entry(
+            "newTrophy",
+            "trophy",
+            new | {"title": "Private goal", "hidden": True, "collection_id": "local-upgrade-group"},
+        ),
+        entry(
+            "progress", "created", {"delta": 2, "note": ""}, "local-upgrade-trophy", after("trophy")
+        ),
+        # The server rejects a second platinum. Discarding it also discards its edit.
+        entry(
+            "newTrophy",
+            "rejected",
+            {
+                "title": "Second",
+                "criterion": "All",
+                "rarity": "platinum",
+                "icon": "star",
+                "collection_id": full,
+            },
+        ),
+        entry(
+            "editTrophy",
+            "dependent",
+            {"title": "Never"},
+            "local-upgrade-rejected",
+            after("rejected"),
+        ),
+        entry("editTrophy", "hide", {"hidden": True}, count, find(board, count)["revision"]),
+        entry(
+            "corrections",
+            "correct",
+            {"value": 4, "note": "Private reason", "confirmed": True},
+            count,
+            after("hide"),
+        ),
+        entry(
+            "editCollection", "rename", {"name": "New group"}, group, find(board, group)["revision"]
+        ),
+        entry(
+            "editTrophy", "title", {"title": "New name"}, edited, find(board, edited)["revision"]
+        ),
+        entry("editTrophy", "archive", {"archived": True}, edited, after("title")),
+    ]
+    page.evaluate(
+        """queue => new Promise((resolve, reject) => {
+            const request = indexedDB.open('life-device', 1);
+            request.onsuccess = () => {
+                const tx = request.result.transaction('boards', 'readwrite');
+                const store = tx.objectStore('boards');
+                const account = document.body.dataset.account;
+                store.get(account).onsuccess = e => store.put({...e.target.result, queue}, account);
+                tx.oncomplete = () => { request.result.close(); resolve(); };
+                tx.onabort = () => reject(tx.error);
+            };
+        })""",
+        queue,
+    )
+    # Load the release without connectivity to the API, so the queue is still full afterwards.
+    page.route("**/api/v1/offline", lambda route: route.abort())
+    page.context.set_offline(False)
+    release(d, files)
+
+    page.locator("#pending").get_by_text("Made offline").wait_for()
+    assert page.locator("#pending > small").count() == len(queue)
+    text = page.inner_text("body")
+    assert "Private goal" not in text and "Private reason" not in text
+    # New progress follows the saved edit and correction of the same trophy.
+    d.visit("/achievements/" + count)
+    d.text("4 / 9")
+    assert page.locator("h1:visible").inner_text() == "Trofeo segreto"
+    d.fill("delta", "2")
+    d.queue("Aggiungi progresso", len(queue) + 1)
+    rename(d, "/achievements/" + edited, "Remote name")
+    page.unroute("**/api/v1/offline")
+    page.context.set_offline(False)
+
+    page.locator(".conflict", has_text="Esiste già un platino attivo").wait_for()
+    d.press("Scarta modifica")
+    page.locator(".conflict", has_text="Remote name").wait_for()
+    assert "New name" in page.locator(".conflict").inner_text()
+    assert page.evaluate("async () => (await LifeSync.current()).queue.length") == 3
+    d.press("Applica la mia modifica")
+    board = d.synchronized()
+    made = next(c for c in board["collections"] if c["name"] == "Made offline")
+    [trophy] = [a for a in board["achievements"] if a["collection_id"] == made["id"]]
+    assert trophy["masked"] and trophy["progress"] == 2
+    assert find(board, count)["masked"] and find(board, count)["progress"] == 6
+    assert find(board, group)["name"] == "New group"
+    assert find(board, edited)["title"] == "New name" and find(board, edited)["archived_at"]
+    assert sum(a["rarity"] == "platinum" for a in board["achievements"]) == 1
+    assert len(board["history"]) == events + 3
+    assert "Private" not in str(board)
 
 
 def check(browser, name, base, scenario, *args, script=None):
@@ -430,6 +617,7 @@ def main():
                 try:
                     check(browser, "offline-board", base, offline_board, key, password, server)
                     check(browser, "recovery", base, recovery, password, files, script=HOOKS)
+                    check(browser, "upgrade", base, upgrade, password, files, script=HOOKS)
                     print("Offline browser checks passed")
                 finally:
                     browser.close()

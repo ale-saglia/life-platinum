@@ -104,6 +104,45 @@ def test_replay_edit_from_html_and_conflicting_updates(api):
     assert api.get(endpoint).json()["achievements"][0]["title"] == "Online"
 
 
+def test_queue_saved_by_an_earlier_version(api):
+    """This version still accepts creations, edits and corrections queued by 0.2.0."""
+    id = add(api, group(api), "Before", type="count", target=9)
+    board = api.get(endpoint).json()
+
+    def send(kind, key, data, **existing):
+        command = {"account": board["account"], "kind": kind, "key": key, "data": data} | existing
+        result = api.post(endpoint, json=command)
+        assert result.status_code == 200, result.text
+        again = api.post(endpoint, json=command).json()
+        assert again["replayed"] and again["revision"] == result.json()["revision"]
+        return {"id": result.json()["id"], "base": result.json()["revision"]}
+
+    collection = send("newCollection", "old-group", {"name": "Offline", "season": ""})
+    data = {"title": "Private", "criterion": "Done", "rarity": "bronze", "hidden": True}
+    made = send(
+        "newTrophy",
+        "old-trophy",
+        data | {"collection_id": collection["id"], "type": "count", "target": 3},
+    )
+    send("progress", "old-progress", {"delta": 2, "idempotency_key": "old-progress"}, **made)
+    send("editCollection", "old-rename", {"name": "Renamed"}, **collection)
+    item = {"id": id, "base": board["achievements"][0]["revision"]}
+    item = send("editTrophy", "old-edit", {"title": "After"}, **item)
+    correction = {"value": 4, "note": "Why", "confirmed": True, "idempotency_key": "old-correct"}
+    item = send("corrections", "old-correct", correction, **item)
+    item = send("progress", "new-progress", {"delta": 1, "idempotency_key": "new-progress"}, **item)
+    send("editTrophy", "old-archive", {"archived": True}, **item)
+
+    response = api.get(endpoint)
+    assert "Private" not in response.text
+    board = response.json()
+    trophies = {a["id"]: a for a in board["achievements"]}
+    assert trophies[made["id"]]["masked"] and trophies[made["id"]]["progress"] == 2
+    assert trophies[id]["title"] == "After" and trophies[id]["progress"] == 5
+    assert trophies[id]["archived_at"] and len(board["history"]) == 3
+    assert any(c["name"] == "Renamed" for c in board["collections"])
+
+
 def test_liveness_never_uses_database(client, monkeypatch):
     def offline():
         raise OperationalError("private", {}, RuntimeError("unavailable"))

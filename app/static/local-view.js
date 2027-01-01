@@ -97,28 +97,23 @@ const LocalView = (() => {
   function project(state) {
     const board = structuredClone(state.board);
     // Provisional values only. The server confirms unlocks and platinum awards.
+    // Edits and corrections come from queues saved by earlier versions. Show them
+    // so that a pending secret stays masked and later progress adds up.
     for (const {change,error} of state.queue) {
       if (error) break;
       const data = change.data;
-      const id = LifeSync.target(change);
-      if (change.kind === 'newCollection') {
-        board.collections.unshift({...data,id,required:0,completed:0,pending:true});
-      } else if (change.kind === 'newTrophy') {
-        board.achievements.unshift({...data,id,status:'locked',progress:0,pending:true});
-      } else {
-        const item = [...board.achievements,...board.collections].find(x => x.id === id);
-        if (!item) continue;
-        item.pending = true;
-        if (change.kind.startsWith('edit')) {
-          Object.assign(item,data);
-          if ('archived' in data) item.archived_at = data.archived;
-        } else if (change.kind === 'progress') item.progress += data.delta;
-        else if (change.kind === 'corrections') {
-          if (item.target) item.progress = data.value;
-          if (data.value < (item.target || 1)) item.unlocked_at = item.achieved_on = null;
-        }
-        if (change.kind === 'unlock' || (item.target && item.progress >= item.target)) item.awaiting = true;
+      const item = [...board.achievements,...board.collections].find(x => x.id === change.id);
+      if (!item) continue;
+      item.pending = true;
+      if (change.kind.startsWith('edit')) {
+        Object.assign(item,data);
+        if ('archived' in data) item.archived_at = data.archived;
+      } else if (change.kind === 'progress') item.progress += data.delta;
+      else if (change.kind === 'corrections') {
+        if (item.target) item.progress = data.value;
+        if (data.value < (item.target || 1)) item.unlocked_at = item.achieved_on = null;
       }
+      if (change.kind === 'unlock' || (item.target && item.progress >= item.target)) item.awaiting = true;
     }
     const secrets = new Set();
     for (const a of board.achievements) {
@@ -164,51 +159,16 @@ const LocalView = (() => {
     container.append(list);
   }
 
-  function editor(container,board,collection,item) {
-    const resource = collection ? 'collections' : 'achievements';
-    const form = template(collection ? 'collection-fields' : 'trophy-fields').querySelector('form');
-    const fields = form.elements;
-    if (!collection) {
-      for (const c of board.collections.filter(x => !x.archived_at)) {
-        const selected = query.get('collection_id') ? query.get('collection_id') === c.id : c.is_default;
-        fields.collection_id.add(new Option(c.name,c.id,selected,selected));
-      }
-    }
-    if (item) {
-      if (item.masked) {
-        container.append(node('p',t.revealOnline));
-        return;
-      }
-      form.dataset.api = '/' + resource + '/' + item.id;
-      form.dataset.method = 'PATCH';
-      form.dataset.revision = item.revision || '';
-      form.dataset.next = '/' + resource + (collection ? '' : '/' + item.id);
-      if (!collection) {
-        fields.collection_id.closest('label').remove();
-        fields.namedItem('type').dataset.fixed = '';
-        for (const option of fields.rarity.options) {
-          option.disabled = (item.rarity === 'platinum') !== (option.value === 'platinum');
-        }
-      }
-      for (const field of form.querySelectorAll('[name]')) {
-        const value = item[field.name];
-        if (field.type === 'checkbox') field.checked = !!value;
-        else if (field.type === 'radio') field.checked = field.value === value;
-        else field.value = value ?? '';
-      }
-    }
-    container.append(heading(item ? t.edit : collection ? t.newCollection : t.newTrophy),form);
-    if (!collection) configureEditor(form);
-    if (item && !item.is_default) {
-      const archive = node('form');
-      Object.assign(archive.dataset,{api:form.dataset.api,method:'PATCH',next:'/'+resource,
-        revision:form.dataset.revision,confirm:t.confirmArchive});
-      const field = node('input');
-      Object.assign(field,{type:'hidden',name:'archived',value:String(!item.archived_at)});
-      field.dataset.bool = '';
-      archive.append(field,node('button',item.archived_at ? t.restore : t.archiveAction,'sub'));
-      container.append(archive);
-    }
+  function onlineLink(label) {
+    const target = new URL(url);
+    target.searchParams.set('online','1');
+    return link(label,target.pathname+target.search);
+  }
+
+  function onlineOnly(container,title) {
+    const card = node('section',undefined,'card');
+    card.append(node('p',t.onlineOnly),onlineLink(t.openOnline));
+    container.append(heading(title),card);
   }
 
   function detail(container,board,item,group) {
@@ -220,26 +180,24 @@ const LocalView = (() => {
     if (item.achieved_on) card.append(node('p',t.achieved+' '+day(item.achieved_on)));
     if (!item.masked && !group.archived_at) card.append(link(t.editTrophy+' →',path+'/edit'));
     container.append(link('← '+group.name,'/achievements?collection_id='+group.id),card);
-    if (!group.archived_at && !item.archived_at && !item.awaiting) {
-      const parts = new Intl.DateTimeFormat('en-CA',{timeZone:board.timezone,
-        year:'numeric', month:'2-digit',day:'2-digit'}).formatToParts(new Date());
-      const today = ['year','month','day'].map(k => parts.find(x => x.type === k).value).join('-');
-      for (const mode of ['activity','correction']) {
-        const correction = mode === 'correction';
-        if (!correction && (item.unlocked_at || item.rarity === 'platinum')) continue;
-        const form = template((item.target ? 'count-' : 'manual-') + mode).querySelector('form');
+    if (!group.archived_at && !item.archived_at) {
+      if (!item.awaiting && !item.unlocked_at && item.rarity !== 'platinum') {
+        const parts = new Intl.DateTimeFormat('en-CA',{timeZone:board.timezone,
+          year:'numeric', month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+        const today = ['year','month','day'].map(k => parts.find(x => x.type === k).value).join('-');
+        const form = template((item.target ? 'count' : 'manual') + '-activity').querySelector('form');
         form.dataset.api = form.dataset.api.replace('pending',item.id);
         form.dataset.next = path;
         form.dataset.revision = item.revision || '';
         form.elements.occurred_on.max = form.elements.occurred_on.value = today;
-        if (correction && item.target) form.elements.namedItem('value').value = item.progress;
-        if (correction && item.rarity === 'platinum') form.querySelector('option[value="1"]').remove();
         const section = node('details',undefined,'card');
-        section.open = !correction;
-        section.append(node('summary',correction ? t.correct :
-          item.target ? t.advance : t.confirmUnlock),form);
+        section.open = true;
+        section.append(node('summary',item.target ? t.advance : t.confirmUnlock),form);
         container.append(section);
       }
+      const note = node('p',t.onlineOnly+' ');
+      note.append(onlineLink(t.openOnline));
+      container.append(note);
     }
     container.append(node('h2',t.recent));
     journal(container,board.history.filter(e => e.achievement_id === item.id));
@@ -261,7 +219,8 @@ const LocalView = (() => {
     container.replaceChildren();
     container.classList.toggle('narrow',!!id || section === 'history');
     if ((collection || section === 'achievements') && id) {
-      if (id === 'new' || (item && edit)) editor(container,board,collection,item);
+      if (id === 'new') onlineOnly(container,collection ? t.newCollection : t.newTrophy);
+      else if (edit) onlineOnly(container,collection ? t.editCollection : t.editTrophy);
       else if (item && group) detail(container,board,item,group);
       else container.append(node('p',t.missingLocal),link(t.goTrophies,'/achievements'));
     } else if (section === 'achievements') {

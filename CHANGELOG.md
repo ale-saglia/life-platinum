@@ -10,6 +10,11 @@ This file records user-facing changes to Life Platinum. It follows [Keep a Chang
 - Load only the requested translation catalog for a single shared offline page. The account snapshot includes the language and application errors include a stable code.
 - Read the project guides in English. The browser test now covers switching languages and replaying offline progress.
 
+### Changed
+
+- Offline access now covers browsing, progress and unlocks on trophies that already exist on the server. Creating, editing, archiving and correcting need a connection. The app explains this when offline and keeps the text in an open form if the connection drops.
+- Changes already saved offline by 0.2.0, including creations, edits and corrections, still sync after the update. Open the app online once on each device, because a later version may stop accepting them.
+
 ### Fixed
 
 - Keep active offline forms intact when a synchronization attempt cannot reach the server.

@@ -130,13 +130,12 @@ const Device = (() => {
     await run();
   }
 
+  // Only progress and unlocks of trophies that exist on the server can wait here.
   async function submit(form,data) {
-    const [,resource,id,operation] = form.dataset.api.split('/');
-    const kind = operation || (id ? 'edit' : 'new') + (resource === 'collections' ? 'Collection' : 'Trophy');
-    const key = form.dataset.key ||= crypto.randomUUID();
-    const change = {kind,key,account:owner(),data};
-    if (id) Object.assign(change,{id,base:form.dataset.revision || page.dataset.revision});
-    await LifeSync.enqueue(change);
+    const [,,id,kind] = form.dataset.api.split('/');
+    const key = data.idempotency_key;
+    await LifeSync.enqueue({kind,key,account:owner(),data,id,
+      base:form.dataset.revision || page.dataset.revision});
     message(t.savedLocally);
     // Keep the app usable even if a cold server accepts connections very slowly.
     const response = await Promise.race([
@@ -149,8 +148,7 @@ const Device = (() => {
       return;
     }
     workerReady.then(reg => reg?.sync?.register('life-replay')).catch(() => {});
-    const next = resource === 'collections' ? '/collections' : '/achievements';
-    location.assign('/offline?view=' + encodeURIComponent(next));
+    location.assign('/offline?view=' + encodeURIComponent('/achievements'));
   }
 
   async function toggle() {

@@ -59,6 +59,8 @@ class Command(s.Input):
     key: s.Key
 
 
+# The web app now queues only progress and unlocks. Devices can still hold creations,
+# edits and corrections saved by an earlier version, so this version accepts them.
 class CreateCollection(Command):
     kind: Literal["newCollection"]
     data: s.CollectionData

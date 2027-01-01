@@ -24,7 +24,7 @@ function configureEditor(editor) {
   const fields = editor.elements;
   function show(field, visible) {
     if (!field) return;
-    field.disabled = !visible || field.hasAttribute('data-fixed');
+    field.disabled = !visible;
     field.closest('label').hidden = !visible;
   }
   function adjust() {
@@ -75,10 +75,14 @@ function bindForms(container) {
       if (button.disabled || (form.dataset.confirm && !confirm(form.dataset.confirm))) return;
       button.disabled = true;
       error.textContent = '';
+      const path = form.dataset.api;
+      const recordable = /^\/achievements\/[^/]+\/(progress|unlock)$/.test(path);
+      const onlineOnly = !recordable && /^\/(collections|achievements)(\/|$)/.test(path);
+      // Explain a slow request without aborting it, since it may still succeed.
+      const slow = onlineOnly && setTimeout(() => error.textContent = t.needsConnection, 5000);
       try {
         const file = form.elements.backup?.files[0];
         if (file && file.size > 16*1024*1024) throw Error(t.fileLimit);
-        const path = form.dataset.api;
         const method = form.dataset.method || 'POST';
         const account = document.body.dataset.account;
         const data = file ? null : payload(form);
@@ -91,8 +95,12 @@ function bindForms(container) {
         }
 
         let result;
-        const boardChange = /^\/(collections|achievements)(\/|$)/.test(path);
-        if (boardChange && (document.body.hasAttribute('data-shell') || await LifeSync.current(account))) {
+        const device = (recordable || onlineOnly) && await LifeSync.current(account);
+        // Send earlier work first, so this change cannot make it conflict.
+        if (onlineOnly && device?.queue.length && (await LifeSync.sync(account)).offline) {
+          throw new TypeError('Server unavailable');
+        }
+        if (recordable && (device || document.body.hasAttribute('data-shell'))) {
           result = await Device.submit(form,data);
           if (!result) return;
         } else {
@@ -108,6 +116,11 @@ function bindForms(container) {
             throw Error(result.detail || t.saveFailed);
           }
         }
+        if (onlineOnly && device) {
+          // The change is saved. Give the local copy a moment to include it.
+          await Promise.race([LifeSync.sync(account).catch(() => {}),
+            new Promise(resolve => setTimeout(resolve,1200))]);
+        }
         if (path === '/me' && method === 'PATCH') await LifeSync.preferences(account,result);
         if (clears) await LifeSync.forget(account);
         if (result.token) {
@@ -121,9 +134,10 @@ function bindForms(container) {
         sessionStorage.setItem('notice', celebration ? 'celebrate' : 'done');
         location.assign((form.dataset.next || location.pathname).replace('{id}',result.id));
       } catch (e) {
-        error.textContent = e instanceof TypeError || e instanceof SyntaxError ? t.unreachable : t[e.message] || e.message;
+        error.textContent = e instanceof TypeError || e instanceof SyntaxError
+          ? (onlineOnly ? t.needsConnection : t.unreachable) : t[e.message] || e.message;
         button.disabled = false;
-      }
+      } finally { clearTimeout(slow); }
     });
   }
 }

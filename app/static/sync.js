@@ -107,15 +107,14 @@ const LifeSync = (() => {
     });
   }
 
-  function target(command) {
-    return command.id || 'local-' + command.key;
-  }
-
   function acknowledge(queue, command, result) {
     queue.shift();
+    // Earlier versions could create items offline and refer to them by a
+    // provisional ID. New commands never do, but a saved queue still can.
+    const id = command.id || 'local-' + command.key;
     for (const {change} of queue) {
-      if (change.data.collection_id === target(command)) change.data.collection_id = result.id;
-      if (change.id === target(command)) {
+      if (change.data.collection_id === id) change.data.collection_id = result.id;
+      if (change.id === id) {
         change.id = result.id;
         // Only advance revisions along an explicit chain of local edits.
         if (change.base === 'after-' + command.key) change.base = result.revision;
@@ -128,11 +127,9 @@ const LifeSync = (() => {
       const state = await current(change.account);
       if (!state) throw Error('signInSave');
       if (state.queue.some(entry => entry.change.key === change.key)) return;
-      if (change.id) {
-        const previous = state.queue.filter(entry => target(entry.change) === change.id).pop();
-        if (previous) change.base = 'after-' + previous.change.key;
-        if (!change.base) throw Error('reloadItem');
-      }
+      const previous = state.queue.filter(entry => entry.change.id === change.id).pop();
+      if (previous) change.base = 'after-' + previous.change.key;
+      if (!change.base) throw Error('reloadItem');
       state.queue.push({change});
       await save(state);
       notify();
@@ -154,6 +151,7 @@ const LifeSync = (() => {
       } else {
         const removed = new Set([key]);
         state.queue = state.queue.filter(({change:c}) => {
+          // The collection can be a provisional ID in a queue from an earlier version.
           if (c.key === key || removed.has(c.base?.slice(6)) ||
               removed.has(c.data.collection_id?.slice(6))) {
             removed.add(c.key);
@@ -253,5 +251,5 @@ const LifeSync = (() => {
       }
     });
   }
-  return {available, channel, current, active, read, pause, forget, preferences, enable, enqueue, sync, resolve, target};
+  return {available, channel, current, active, read, pause, forget, preferences, enable, enqueue, sync, resolve};
 })();

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'ui.html' import glyph,icon_picker,medal with context %}
+{% from 'ui.html' import glyph,medal with context %}
 {% from '_activity.html' import activity with context %}
 {% block content %}
 <section id="waiting" class="card welcome">
@@ -20,11 +20,8 @@
   </div>
 </template>
 <template id="local-icons">{% for name in icons %}{{glyph(name)}}{% endfor %}{{glyph('lock')}}</template>
-<template id="collection-fields">{% set c=none %}{% include '_collection_fields.html' %}</template>
-<template id="trophy-fields">{% include '_achievement_fields.html' %}</template>
 {% for count in [true,false] %}
 {% set item = dict(id='pending', target=count, rarity='bronze',progress=0) %}
 <template id="{{'count' if count else 'manual'}}-activity">{{activity(item,'')}}</template>
-<template id="{{'count' if count else 'manual'}}-correction">{{activity(item,'',true)}}</template>
 {% endfor %}
 {% endblock %}
