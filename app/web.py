@@ -1,9 +1,12 @@
 from datetime import datetime
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
 from typing import get_args
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from app import auth, config
@@ -41,9 +44,44 @@ templates.env.globals.update(
 )
 
 
+def shell_context():
+    return {"shell": True, "q": {}, "a": None, "collection": None, "groups": []}
+
+
+def public_files(directory):
+    return sorted(
+        p for p in Path(directory).rglob("*") if p.is_file() and not p.name.startswith(".")
+    )
+
+
+@lru_cache(maxsize=1)
+def fingerprint(_stamps):
+    # Hash the rendered shell, since its text and markup come from several files.
+    shell = templates.get_template("offline.html").render(
+        shell_context() | {"public_version": lambda: ""}
+    )
+    result = sha256(shell.encode())
+    for path in public_files("app/static"):
+        content = path.read_bytes()
+        result.update(f"\0{path.as_posix()}\0{len(content)}\0".encode() + content)
+    return result.hexdigest()[:16]
+
+
+def public_version():
+    """Identify the content of all public resources. Recompute only after a file changes."""
+    files = public_files("app/static") + public_files("app/templates")
+    return fingerprint(tuple((str(p), (s := p.stat()).st_mtime_ns, s.st_size) for p in files))
+
+
+templates.env.globals["public_version"] = public_version
+
+
 @router.get("/sw.js")
 def worker():
-    return FileResponse("app/static/sw.js", media_type="text/javascript")
+    source = Path("app/static/sw.js").read_text(encoding="utf-8")
+    return Response(
+        source.replace("__PUBLIC_VERSION__", public_version()), media_type="text/javascript"
+    )
 
 
 @router.get("/offline")
@@ -52,7 +90,7 @@ def offline_page(request: Request):
     return templates.TemplateResponse(
         request,
         "offline.html",
-        {"shell": True, "q": {}, "a": None, "collection": None, "groups": []},
+        shell_context(),
     )
 
 

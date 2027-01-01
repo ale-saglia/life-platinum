@@ -187,7 +187,7 @@ const LifeSync = (() => {
             }
           });
         }
-        let fresh = state !== initial;
+        let fresh = state !== initial, rejected;
         while (state.queue.length && !state.queue[0].error && await active() === account) {
           const command = state.queue[0].change;
           let result;
@@ -195,10 +195,7 @@ const LifeSync = (() => {
             result = await request(account, command);
           } catch (error) {
             if (![400,404,409,412,413,422].includes(error.status)) throw error;
-            await commit(s => {
-              if (s.queue[0]?.change.key !== command.key) return false;
-              return Object.assign(s.queue[0], {error:error.message,status:error.status});
-            });
+            rejected = {key:command.key,error:error.message,status:error.status};
             fresh = false;
             break;
           }
@@ -218,7 +215,15 @@ const LifeSync = (() => {
         }
         if (!fresh) {
           const board = await request(account);
-          state = await commit(s => Object.assign(s,{board,updated:Date.now()}));
+          // Record a rejection together with the state that explains it. Otherwise
+          // the user could review, and retry against, an outdated revision.
+          state = await commit(s => {
+            const first = s.queue[0];
+            if (rejected && first?.change.key === rejected.key) {
+              Object.assign(first,{error:rejected.error,status:rejected.status});
+            }
+            return Object.assign(s,{board,updated:Date.now()});
+          });
           if (state?.queue[0]?.error) notify();
         }
         if (state?.queue[0]?.error) response.conflict = true;

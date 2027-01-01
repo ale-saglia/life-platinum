@@ -1,4 +1,6 @@
+import os
 import re
+import shutil
 import tomllib
 from html import unescape
 from pathlib import Path
@@ -35,6 +37,50 @@ def test_pages(api):
         assert "Riservato" not in r.text
         assert r.headers["cache-control"] == "no-store"
     assert "Riservato" in api.get(f"/achievements/{a}/edit").text
+
+
+def test_worker_version_follows_public_content(api, monkeypatch, tmp_path):
+    shutil.copytree("app/static", tmp_path / "app/static")
+    shutil.copytree("app/templates", tmp_path / "app/templates")
+
+    def version():
+        worker = api.get("/sw.js").text
+        found = re.search(r"const publicVersion = '([0-9a-f]{16})';", worker)[1]
+        for path in ("/offline", "/login", "/"):
+            page = api.get(path).text
+            assert f'data-version="{found}"' in page
+            assert set(re.findall(r"\?v=([^\"]*)", page)) == {found}
+        return found
+
+    original = version()
+    monkeypatch.chdir(tmp_path)
+    # Timestamps and paths outside the app must not matter, only the content.
+    for path in Path("app/static").iterdir():
+        os.utime(path, (1, 1))
+    assert version() == original
+    seen = {original}
+    for name in (
+        "static/app.css",
+        "static/local-view.js",
+        "static/mark.svg",
+        "static/sw.js",
+        "templates/offline.html",
+        "templates/_activity.html",
+    ):
+        path = Path("app") / name
+        before = path.read_bytes()
+        # Insert inside the last block or macro, since text after it is not rendered.
+        end = before.rfind(b"{% end") if path.suffix == ".html" else len(before)
+        end = len(before) if end < 0 else end
+        path.write_bytes(before[:end] + b"\n<!-- changed -->" + before[end:])
+        assert version() not in seen, name
+        seen.add(version())
+        path.write_bytes(before)
+        assert version() == original, name
+    # Pages outside the shell are never cached, so they do not invalidate it.
+    path = Path("app/templates/history.html")
+    path.write_text(path.read_text() + "<!-- changed -->")
+    assert version() == original
 
 
 def link(page, label):

@@ -207,6 +207,24 @@ def test_limit_per_client_and_login(api, monkeypatch):
     assert attempt(api, cf_connecting_ip="203.0.113.2") == 200
 
 
+def test_limit_per_client_across_logins(api, monkeypatch):
+    monkeypatch.setattr(config, "RENDER", True)
+    clock = [1000.0]
+    monkeypatch.setattr(auth, "monotonic", lambda: clock[0])
+    auth.attempts.clear()
+    here = {"cf_connecting_ip": "203.0.113.1"}
+    # Four logins can each use their full allowance before the total applies.
+    for i in range(auth.PER_IP):
+        assert attempt(api, f"utente{i % 4}", password + "bad", **here) == 401
+    buckets = len(auth.attempts)
+    assert attempt(api, "nuovo", **here) == 429
+    assert attempt(api, **here) == 429
+    assert len(auth.attempts) == buckets
+    assert attempt(api, cf_connecting_ip="203.0.113.2") == 200
+    clock[0] += 61
+    assert attempt(api, **here) == 200
+
+
 def test_limit_groups_ipv6_network(api, monkeypatch):
     monkeypatch.setattr(config, "RENDER", True)
     block(api, cf_connecting_ip="2001:db8:0:1::1")
@@ -249,5 +267,5 @@ def test_limit_expires(api, monkeypatch):
     block(api)
     clock[0] += 61
     assert attempt(api, "assente") == 401
-    assert [login for _, login in auth.attempts] == ["assente"]
+    assert {login for _, login in auth.attempts} == {"assente", None}
     assert attempt(api) == 200

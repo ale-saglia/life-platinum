@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html lang="it" data-version="{{public_version()}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,11 +8,11 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
 <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/app.css">
-<script defer src="/static/sync.js"></script>
-<script defer src="/static/app.js"></script>
-{% if shell %}<script defer src="/static/local-view.js"></script>{% endif %}
-<script defer src="/static/offline.js"></script>
+<link rel="stylesheet" href="/static/app.css?v={{public_version()}}">
+<script defer src="/static/sync.js?v={{public_version()}}"></script>
+<script defer src="/static/app.js?v={{public_version()}}"></script>
+{% if shell %}<script defer src="/static/local-view.js?v={{public_version()}}"></script>{% endif %}
+<script defer src="/static/offline.js?v={{public_version()}}"></script>
 </head>
 <body data-account="{{me.id if me else ''}}" data-revision="{{revision or ''}}" {% if shell %}data-shell{% endif %}>
 {% from 'ui.html' import glyph %}

@@ -20,6 +20,8 @@ An edit is stored locally before sending. Commands run in order, so a new trophy
 
 If another client changed the same item, sync pauses. Review the current server state and the local change under **Da sincronizzare**. Choose **Applica la mia modifica** to retry against that revision, or **Scarta modifica** to remove the pending operation and dependent changes. A rejected operation, for example a second active platinum, must be discarded and corrected. Later changes wait for that decision.
 
+App updates replace only the cached public files. Pending changes stay on the device and sync after the update.
+
 ## Privacy and recovery
 
 Cache Storage holds public assets and a generic page. IndexedDB holds the account snapshot and pending edits, without additional encryption. The snapshot masks locked secrets. Pending edits can contain private text, including new secrets. Anyone with access to this browser profile may be able to read it. Credentials, authenticated HTML pages and private exports stay out of these stores.
@@ -35,4 +37,6 @@ uv run --locked --with playwright playwright install chromium
 make test-offline
 ```
 
-Set `CHROMIUM_PATH` to use an existing compatible executable. The test starts its own temporary SQLite database and server on loopback. It checks mobile and desktop layouts, offline navigation and editing, reconnection, a stalled server, lost responses, conflicts and logout. It never uses a deployed account.
+Set `CHROMIUM_PATH` to use an existing compatible executable. The test starts its own temporary SQLite database and server on loopback. It checks mobile and desktop layouts, offline navigation and editing, reconnection, a stalled server, lost responses, conflicts, app updates with pending changes and logout. It never uses a deployed account.
+
+A failure saves a Playwright trace in `test-results/`. CI uploads it as the `offline-traces` artifact. Open it with `uv run --locked --with playwright playwright show-trace test-results/recovery.zip`. Set `CPU_SLOWDOWN=8` to reproduce timing problems of a slow machine.

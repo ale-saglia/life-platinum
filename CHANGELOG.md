@@ -4,6 +4,15 @@ This file records user-facing changes to Life Platinum. It follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- Updates that only change styles or scripts now reach installed browsers. Pending offline changes are kept.
+- Conflicts under **Da sincronizzare** always show the latest server state, and a background refresh no longer swallows a click on **Applica la mia modifica**.
+
+### Security
+
+- Sign-in attempts are limited to 60 per minute per IP across all usernames, in addition to 15 per IP and username.
+
 ## [0.2.0] - 2027-01-01
 
 **Offline & Self-Hosting** is the first public release. It includes the original MVP and offline synchronization.

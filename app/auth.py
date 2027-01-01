@@ -24,6 +24,9 @@ from app.models import Collection, Credential, Installation, User, now
 router = APIRouter(prefix="/api/v1", tags=["Account"])
 hasher = PasswordHasher()
 dummy = hasher.hash(secrets.token_urlsafe())
+# Attempts per minute. Users behind one proxy or home network share the total.
+PER_LOGIN = 15
+PER_IP = 60
 attempts = defaultdict(deque)
 lock = Lock()
 cookie = "__Host-life" if cfg.SECURE else "life"
@@ -47,17 +50,22 @@ def client_ip(request):
 
 
 def throttle(request, login=""):
-    key = client_ip(request), login.lower()
+    ip = client_ip(request)
+    # The total stops one client from getting a fresh allowance for every login.
+    limits = {(ip, login.lower()): PER_LOGIN, (ip, None): PER_IP}
     with lock:
         t = monotonic()
         # Logins are caller-supplied, so drop expired buckets to bound memory.
         for old in [k for k, v in attempts.items() if v[-1] < t - 60]:
             del attempts[old]
-        q = attempts[key]
-        while q and q[0] < t - 60:
-            q.popleft()
-        require(len(q) < 15, "Troppi tentativi. Riprova tra un minuto", 429)
-        q.append(t)
+        for key, limit in limits.items():
+            # Do not create a bucket before the attempt is accepted.
+            q = attempts.get(key, ())
+            while q and q[0] < t - 60:
+                q.popleft()
+            require(len(q) < limit, "Troppi tentativi. Riprova tra un minuto", 429)
+        for key in limits:
+            attempts[key].append(t)
 
 
 def digest(value):

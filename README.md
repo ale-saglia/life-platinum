@@ -116,7 +116,7 @@ Run `make check`, then `make demo` or `make preview` in the container terminal. 
 | `make status` / `make logs` | Check service health or follow application logs |
 | `make down` | Stop Compose and keep the data volumes |
 
-For PostgreSQL tests, export `TEST_DATABASE_URL` pointing to an **empty, disposable PostgreSQL database**. The suite applies migrations and clears tables between tests. Never use a live database. CI runs `make check` and `make test-postgres` on every push and pull request.
+For PostgreSQL tests, export `TEST_DATABASE_URL` pointing to an **empty, disposable PostgreSQL database**. The suite applies migrations and clears tables between tests. Never use a live database. CI runs `make check`, `make test-postgres` and `make test-offline` on every push and pull request.
 
 ## Configuration
 

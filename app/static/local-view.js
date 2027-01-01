@@ -46,7 +46,15 @@ const LocalView = (() => {
     return bar;
   }
 
+  let drawn;
   function pending(container,state,resolve) {
+    // Another tab or the worker can trigger a refresh while a button is pressed.
+    // Replacing unchanged buttons would swallow that click.
+    const ids = new Set(state.queue.map(({change}) => change.id));
+    const content = JSON.stringify([state.queue,
+      [...state.board.achievements,...state.board.collections].filter(x => ids.has(x.id))]);
+    if (container.childElementCount && content === drawn) return;
+    drawn = content;
     container.replaceChildren();
     container.hidden = !state.queue.length;
     if (container.hidden) return;

@@ -1,9 +1,13 @@
 'use strict';
-importScripts('/static/sync.js');
-const cacheName = 'life-public-v2';
+// The server replaces this placeholder. New content changes this file, which
+// makes the browser install a new worker with its own cache.
+const publicVersion = '__PUBLIC_VERSION__';
+const versioned = name => '/static/' + name + '?v=' + publicVersion;
+importScripts(versioned('sync.js'));
+const cacheName = 'life-public-' + publicVersion;
 const shell = '/offline';
-const assets = [shell, '/static/offline.html', '/static/app.css', '/static/app.js',
-  '/static/sync.js', '/static/offline.js', '/static/local-view.js', '/static/mark.svg', '/static/range.svg',
+const assets = [shell, ...['app.css','app.js','sync.js','offline.js','local-view.js'].map(versioned),
+  '/static/offline.html', '/static/mark.svg', '/static/range.svg',
   '/static/icon-192.png', '/static/icon-512.png', '/static/manifest.webmanifest'];
 
 self.addEventListener('install', event => event.waitUntil((async () => {
@@ -13,10 +17,16 @@ self.addEventListener('install', event => event.waitUntil((async () => {
 })()));
 
 self.addEventListener('activate', event => event.waitUntil((async () => {
+  // Only public caches are replaced. Snapshots and pending edits live in IndexedDB.
   const keys = await caches.keys();
   await Promise.all(keys.filter(k => k.startsWith('life-public-') && k !== cacheName).map(k => caches.delete(k)));
   await self.clients.claim();
 })()));
+
+async function openShell() {
+  const cache = await caches.open(cacheName);
+  return (await cache.match(shell)) || caches.match(shell);
+}
 
 async function navigate(request) {
   const controller = new AbortController();
@@ -25,7 +35,7 @@ async function navigate(request) {
   const allowWait = url.searchParams.has('online') || url.pathname === '/login';
   // Pending items can still have local IDs that do not exist on the server.
   if (!allowWait && local?.queue.length && url.pathname !== '/settings') {
-    const cached = await caches.match(shell);
+    const cached = await openShell();
     if (cached) return cached;
   }
   const timer = setTimeout(() => controller.abort(), local && !allowWait ? 450 : 90000);
@@ -35,16 +45,16 @@ async function navigate(request) {
   } catch {
     // Network failure, timeout or unreachable host.
   } finally { clearTimeout(timer); }
-  const cache = await caches.open(cacheName);
-  return (await cache.match(shell)) || cache.match('/static/offline.html');
+  return (await openShell()) || (await caches.open(cacheName)).match('/static/offline.html');
 }
 
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (assets.includes(url.pathname) && (!url.search || url.pathname === shell)) {
-    event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(url.pathname)) || fetch(request)));
+  const key = url.pathname === shell ? shell : url.pathname + url.search;
+  if (assets.includes(key)) {
+    event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(key)) || fetch(request)));
   } else if (request.mode === 'navigate' && /^\/(?:$|collections(?:\/|$)|achievements(?:\/|$)|history$|settings$|login$)/.test(url.pathname)) {
     event.respondWith(navigate(request));
   }

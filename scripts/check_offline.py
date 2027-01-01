@@ -2,151 +2,338 @@
 
 import os
 import secrets
+import shutil
 import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import suppress
+from pathlib import Path
 from urllib.request import urlopen
 
+from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import sync_playwright
 
+ROOT = Path(__file__).parent.parent
+TRACES = ROOT / "test-results"
+TIMEOUT = 30
+LOGIN = "offline-test"
 
-def exercise(page, base, key, server):
-    errors = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("dialog", lambda dialog: dialog.accept())
-    page.set_default_timeout(8000)
-    page.goto(base + "/")
+READY = "() => document.readyState === 'complete'"
 
-    def fill(name, value):
-        page.locator(f'[name="{name}"]').first.fill(value)
+# Control the exact moment of a lost response or a slow snapshot. Replay from the
+# worker would bypass these hooks, so these scenarios turn off background sync.
+HOOKS = """
+if (self.SyncManager) SyncManager.prototype.register = async () => {};
+const send = window.fetch;
+let rejected = false;
+window.fetch = async (...args) => {
+  if (args[0] !== '/api/v1/offline') return send(...args);
+  const post = args[1].method === 'POST';
+  if (!post && rejected) {
+    while (sessionStorage.getItem('test-hold')) {
+      sessionStorage.setItem('test-held','true');
+      await new Promise(resolve => setTimeout(resolve,20));
+    }
+  }
+  const response = await send(...args);
+  rejected = post && response.status === 412;
+  if (post && response.ok && sessionStorage.getItem('test-lose')) {
+    sessionStorage.removeItem('test-lose');
+    sessionStorage.setItem('test-lost','true');
+    throw new TypeError('Response lost');
+  }
+  return response;
+};
+"""
 
-    def submit(name):
-        with page.expect_navigation():
-            page.get_by_role("button", name=name, exact=True).click()
 
-    def visit(path):
-        page.goto(base + path)
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+class Driver:
+    """Every step waits for the state it needs, never for a navigation event."""
 
-    fill("login", "offline-test")
-    fill("display_name", "Offline test")
-    fill("setup_key", key)
-    fill("password", secrets.token_urlsafe(24))
-    submit("Crea account")
-    page.evaluate("navigator.serviceWorker.ready")
-    visit("/settings")
-    page.get_by_role("button", name="Attiva offline").click()
-    page.get_by_text("Disattiva e rimuovi la copia").wait_for()
+    def __init__(self, page, base):
+        self.page, self.base, self.errors = page, base, []
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.set_default_timeout(TIMEOUT * 1000)
+
+    def until(self, expression, arg=None):
+        # page.wait_for_function polls with eval, which the app's CSP blocks.
+        deadline = time.monotonic() + TIMEOUT
+        last = None
+        while time.monotonic() < deadline:
+            try:
+                last = self.page.evaluate(expression, arg)
+                if last:
+                    return last
+            except BrowserError as e:
+                # The document can be replaced while the expression runs.
+                last = e
+            self.page.wait_for_timeout(50)
+        raise AssertionError(f"Timed out on {expression} ({arg}): {last}, {self.errors}")
+
+    def visit(self, path):
+        self.page.goto(self.base + path)
+        self.until(READY)
+        assert self.page.evaluate("document.documentElement.scrollWidth <= innerWidth"), path
+
+    def online(self, path):
+        # Without this parameter a slow server makes the worker show the local copy.
+        self.visit(path + "?online=1")
+        assert not self.page.evaluate("document.body.hasAttribute('data-shell')")
+
+    def fill(self, name, value):
+        self.page.locator(f'[name="{name}"]').first.fill(value)
+
+    def press(self, name):
+        self.page.get_by_role("button", name=name, exact=True).click()
+
+    def text(self, value):
+        self.page.get_by_text(value, exact=True).wait_for()
+
+    def queue(self, name, total):
+        """Submit a form and wait until the change is stored and the next page is open."""
+        self.press(name)
+        self.until(
+            """async total => location.pathname === '/offline' &&
+                (await LifeSync.current())?.queue.length === total""",
+            total,
+        )
+        self.until(READY)
+
+    def synchronized(self):
+        return self.until(
+            """async () => {
+                const state = await LifeSync.current();
+                if (state?.queue.length) throw Error(JSON.stringify(state.queue[0]));
+                return state?.board;
+            }"""
+        )
+
+    def sign_in(self, password):
+        self.visit("/login")
+        self.fill("login", LOGIN)
+        self.fill("password", password)
+        self.press("Accedi")
+        self.page.get_by_role("heading", name="Bacheca").wait_for()
+        self.until(READY)
+
+
+def offline_board(d, key, password, server):
+    page = d.page
+    d.visit("/")
+    d.fill("login", LOGIN)
+    d.fill("display_name", "Offline test")
+    d.fill("setup_key", key)
+    d.fill("password", password)
+    d.press("Crea account")
+    d.until("() => !!document.body.dataset.account")
+    d.until("() => navigator.serviceWorker.ready.then(Boolean)")
+    d.online("/settings")
+    d.press("Attiva offline")
+    d.text("Disattiva e rimuovi la copia")
     cached = page.evaluate("""async () => (await Promise.all((await caches.keys()).map(async key =>
         (await (await caches.open(key)).keys()).map(r=>new URL(r.url).pathname)))).flat()""")
     assert "/offline" in cached and all(p.startswith("/static/") or p == "/offline" for p in cached)
+
     page.context.set_offline(True)
-    visit("/")
+    d.visit("/")
     page.locator("#local-view .hero").wait_for()
-    visit("/collections/new")
-    fill("name", "Offline collection")
-    submit("Salva collezione")
+    d.visit("/collections/new")
+    d.fill("name", "Offline collection")
+    d.queue("Salva collezione", 1)
     page.get_by_role("link", name="Offline collection").click()
     page.get_by_role("link", name="Nuovo trofeo").click()
-    fill("title", "Offline route")
-    fill("criterion", "Visit three lakes")
+    d.fill("title", "Offline route")
+    d.fill("criterion", "Visit three lakes")
     page.locator('select[name="type"]').select_option("count")
-    fill("target", "3")
-    submit("Salva trofeo")
+    d.fill("target", "3")
+    d.queue("Salva trofeo", 2)
     page.locator(".row", has_text="Offline route").click()
-    fill("delta", "2")
-    submit("Aggiungi progresso")
+    d.fill("delta", "2")
+    d.queue("Aggiungi progresso", 3)
     page.reload()
     page.locator(".row", has_text="2 / 3").wait_for()
     page.locator(".row", has_text="Offline route").click()
     page.locator('input[name="delta"]').first.wait_for()
-    submit("Aggiungi progresso")
-    visit("/achievements/new")
-    fill("title", "Offline manual")
-    fill("criterion", "Sing on stage")
-    submit("Salva trofeo")
+    d.queue("Aggiungi progresso", 4)
+    d.visit("/achievements/new")
+    d.fill("title", "Offline manual")
+    d.fill("criterion", "Sing on stage")
+    d.queue("Salva trofeo", 5)
     page.locator(".row", has_text="Offline manual").click()
     page.locator('[name="confirmed"]').first.check()
-    submit("Sblocca trofeo")
-    page.wait_for_function("document.querySelector('#pending').childElementCount===7")
+    d.queue("Sblocca trofeo", 6)
+    d.until("() => document.querySelector('#pending').childElementCount === 7")
     page.set_viewport_size({"width": 1280, "height": 920})
-    visit("/")
+    d.visit("/")
     page.locator("#local-view .hero").wait_for()
     page.context.set_offline(False)
 
-    def synchronized():
-        for _ in range(120):
-            state = page.evaluate("async () => await LifeSync.current()")
-            if not state["queue"]:
-                return state["board"]
-            page.wait_for_timeout(150)
-        raise AssertionError((errors, state["queue"][0].get("error")))
-
-    board = synchronized()
+    board = d.synchronized()
     assert board["stats"]["unlocked"] == 2 and len(board["history"]) == 3, board["stats"]
     assert len(board["collections"]) == 2 and len(board["achievements"]) == 2
     # The browser still has connectivity while the application process stalls.
     server.send_signal(signal.SIGSTOP)
     try:
-        visit("/")
-        page.locator("#local-view .hero").wait_for(timeout=4000)
+        d.visit("/")
+        page.locator("#local-view .hero").wait_for()
         assert page.evaluate("navigator.onLine")
     finally:
         server.send_signal(signal.SIGCONT)
-    page.get_by_text("Apri online", exact=True).wait_for()
-
-    trophy = next(a for a in board["achievements"] if a["target"])
-    path = "/achievements/" + trophy["id"]
-    visit(path)
-    # Drop a successful POST response before the page can read its receipt.
-    page.evaluate("""() => {
-        const send = window.fetch;
-        window.fetch = async (...args) => {
-            const response = await send(...args);
-            if (args[0] === '/api/v1/offline' && args[1].method === 'POST' && response.ok) {
-                window.fetch = send;
-                sessionStorage.setItem('test-lost', 'true');
-                throw new TypeError('Response lost');
-            }
-            return response;
-        };
-    }""")
-    page.get_by_text("Correggi un errore", exact=True).click()
-    fill("value", "1")
-    fill("note", "Counted twice")
-    page.locator('[name="confirmed"]').check()
-    submit("Registra correzione")
-    assert page.evaluate("sessionStorage.getItem('test-lost')") == "true"
-    board = synchronized()
-    assert len(board["history"]) == 4
-    assert next(a for a in board["achievements"] if a["target"])["progress"] == 1
+    d.text("Apri online")
 
     # An edit from another client must stop replay until the user decides.
+    path = "/achievements/" + next(a["id"] for a in board["achievements"] if a["target"] == 3)
     page.context.set_offline(True)
-    visit(path + "/edit")
-    fill("title", "Local name")
-    submit("Salva trofeo")
-    page.locator("#pending").wait_for()
-    response = page.request.patch(
-        base + "/api/v1" + path, headers={"X-Life-CSRF": "1"}, data={"title": "Remote name"}
-    )
-    assert response.ok
+    d.visit(path + "/edit")
+    d.fill("title", "Local name")
+    d.queue("Salva trofeo", 1)
+    rename(d, path, "Remote name")
     page.context.set_offline(False)
     page.locator(".conflict", has_text="Remote name").wait_for()
-    page.get_by_role("button", name="Applica la mia modifica").click()
-    board = synchronized()
-    assert next(a for a in board["achievements"] if a["target"])["title"] == "Local name"
-    visit("/settings")
-    submit("Esci")
+    d.press("Applica la mia modifica")
+    board = d.synchronized()
+    assert next(a for a in board["achievements"] if a["target"] == 3)["title"] == "Local name"
+
+    d.online("/settings")
+    d.press("Esci")
+    d.until("() => !document.body.dataset.account")
+    d.until(READY)
     assert page.evaluate("async () => !(await LifeSync.current())")
     page.context.set_offline(True)
-    visit("/")
-    page.get_by_text("Accedi online", exact=True).wait_for()
+    d.visit("/")
+    d.text("Accedi online")
     assert "Offline route" not in page.inner_text("body")
-    assert not errors, errors
+    page.context.set_offline(False)
+    d.sign_in(password)
+
+
+def rename(d, path, title):
+    response = d.page.request.patch(
+        d.base + "/api/v1" + path, headers={"X-Life-CSRF": "1"}, data={"title": title}
+    )
+    assert response.ok, response.text()
+
+
+def redraw(d):
+    """Announce a change as another tab would, then wait until this page handled it."""
+    d.page.evaluate("""() => {
+        document.querySelector('#sync-status').textContent = 'test-redraw';
+        const channel = new BroadcastChannel('life-device');
+        channel.postMessage('changed');
+        channel.close();
+    }""")
+    d.until("() => document.querySelector('#sync-status').textContent !== 'test-redraw'")
+
+
+def recovery(d, password, files):
+    page = d.page
+    d.sign_in(password)
+    d.until("() => navigator.serviceWorker.ready.then(Boolean)")
+    d.online("/settings")
+    d.press("Attiva offline")
+    d.text("Disattiva e rimuovi la copia")
+    board = d.synchronized()
+    events = len(board["history"])
+
+    def trophy(state):
+        return next(a for a in state["achievements"] if a["target"] == 3)
+
+    path = "/achievements/" + trophy(board)["id"]
+
+    # Drop a successful POST response before the page can read its receipt.
+    d.online(path)
+    page.evaluate("sessionStorage.setItem('test-lose', 'true')")
+    page.get_by_text("Correggi un errore", exact=True).click()
+    d.fill("value", "1")
+    d.fill("note", "Counted twice")
+    page.locator('[name="confirmed"]').check()
+    d.press("Registra correzione")
+    d.until("() => sessionStorage.getItem('test-lost') && location.pathname === '/offline'")
+    board = d.synchronized()
+    assert len(board["history"]) == events + 1
+    assert trophy(board)["progress"] == 1
+
+    # Two edits of one trophy wait on the device while another client renames it.
+    page.context.set_offline(True)
+    d.visit(path + "/edit")
+    d.fill("title", "Local draft")
+    d.queue("Salva trofeo", 1)
+    d.visit(path)
+    d.fill("delta", "1")
+    d.queue("Aggiungi progresso", 2)
+    rename(d, path, "Remote draft")
+    page.evaluate("sessionStorage.setItem('test-hold', 'true')")
+    page.context.set_offline(False)
+    d.until("() => sessionStorage.getItem('test-held')")
+    # Never offer a decision against the state that preceded the other edit.
+    redraw(d)
+    assert not page.locator(".conflict").count(), page.locator(".conflict").inner_text()
+    page.evaluate("sessionStorage.removeItem('test-hold')")
+    page.locator(".conflict", has_text="Remote draft").wait_for()
+
+    # A release that only changes CSS must reach the browser and keep the queue.
+    before = page.evaluate("document.documentElement.dataset.version")
+    queued = page.evaluate("async () => (await LifeSync.current()).queue")
+    assert len(queued) == 2
+    with (files / "app/static/app.css").open("a") as css:
+        css.write("\n:root { --offline-test: updated }\n")
+    page.reload()
+    d.until(
+        """async before => {
+            const old = await caches.has('life-public-' + before) &&
+                await (await caches.open('life-public-' + before)).match('/offline');
+            return !old && !!(await caches.match('/offline'));
+        }""",
+        before,
+    )
+    page.context.set_offline(True)
+    d.visit("/")
+    assert page.evaluate("document.documentElement.dataset.version") != before
+    style = "getComputedStyle(document.documentElement).getPropertyValue('--offline-test').trim()"
+    assert page.evaluate(style) == "updated"
+    assert page.evaluate("async () => (await LifeSync.current()).queue") == queued
+    page.context.set_offline(False)
+
+    # A refresh while the button is held down must not swallow the click.
+    d.text("Apri online")
+    button = page.get_by_role("button", name="Applica la mia modifica")
+    button.hover()
+    page.mouse.down()
+    redraw(d)
+    page.mouse.up()
+    board = d.synchronized()
+    assert trophy(board)["title"] == "Local draft" and trophy(board)["progress"] == 2
+    assert len(board["history"]) == events + 2
+
+
+def check(browser, name, base, scenario, *args, script=None):
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    context.tracing.start(screenshots=True, snapshots=True, sources=True)
+    if script:
+        context.add_init_script(f"(() => {{{script}}})()")
+    page = context.new_page()
+    slowdown = float(os.getenv("CPU_SLOWDOWN", "1"))
+    if slowdown > 1:
+        session = context.new_cdp_session(page)
+        session.send("Emulation.setCPUThrottlingRate", {"rate": slowdown})
+    try:
+        driver = Driver(page, base)
+        scenario(driver, *args)
+        assert not driver.errors, driver.errors
+    except Exception:
+        TRACES.mkdir(exist_ok=True)
+        trace = TRACES / f"{name}.zip"
+        context.tracing.stop(path=trace)
+        print(f"Trace saved to {trace}", file=sys.stderr)
+        with suppress(BrowserError):
+            print(page.url, page.inner_text("body", timeout=1000)[:600], file=sys.stderr)
+        raise
+    finally:
+        context.close()
 
 
 def main():
@@ -155,7 +342,12 @@ def main():
         port = sock.getsockname()[1]
         sock.close()
         base = f"http://127.0.0.1:{port}"
-        key = secrets.token_urlsafe()
+        key, password = secrets.token_urlsafe(), secrets.token_urlsafe(24)
+        # Serve a copy, so a test can publish changed assets.
+        files = Path(tmp)
+        for name in ("app", "alembic"):
+            shutil.copytree(ROOT / name, files / name)
+        shutil.copy(ROOT / "alembic.ini", files)
         env = dict(
             os.environ,
             DATABASE_URL=f"sqlite:///{tmp}/test.db",
@@ -165,7 +357,9 @@ def main():
             OAUTH_ISSUER="",
             OAUTH_SUBJECTS="{}",
         )
-        subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], env=env, check=True)
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"], env=env, cwd=tmp, check=True
+        )
         server = subprocess.Popen(
             [
                 sys.executable,
@@ -177,23 +371,23 @@ def main():
                 "--no-access-log",
             ],
             env=env,
+            cwd=tmp,
         )
         try:
-            for _ in range(100):
+            for _ in range(300):
                 try:
                     with urlopen(base + "/health", timeout=1):
                         break
                 except OSError:
                     time.sleep(0.1)
+            else:
+                raise RuntimeError("The test server did not start")
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
-                page = browser.new_page(viewport={"width": 390, "height": 844})
                 try:
-                    exercise(page, base, key, server)
+                    check(browser, "offline-board", base, offline_board, key, password, server)
+                    check(browser, "recovery", base, recovery, password, files, script=HOOKS)
                     print("Offline browser checks passed")
-                except Exception:
-                    print(page.url, page.inner_text("body")[:600])
-                    raise
                 finally:
                     browser.close()
         finally:
