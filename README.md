@@ -2,6 +2,8 @@
 
 Life Platinum is a private, self-hosted trophy board for real-life achievements. Pick an experience, decide what counts as completing it, and record the day it happened. Use the mobile web app, the REST API or an authorized MCP client.
 
+[Quick start](#quick-start-with-docker-compose) · [Documentation](#documentation) · [Roadmap](ROADMAP.md)
+
 ![Life Platinum dashboard with sample achievements and collection progress](docs/dashboard.png)
 
 ## How it works
@@ -111,7 +113,7 @@ The container runs as UID 10001. Keep the database on persistent local storage. 
 
 To use the app from a phone, configure a reachable hostname, HTTPS and a [reverse proxy](docs/operazioni.md). In Safari on iPhone, choose **Share → Add to Home Screen**. On Android, use the browser’s install command. Saving changes requires JavaScript.
 
-The interface is currently in Italian. Internationalization (i18n) is planned for a future release, including English UI text, a language selector and locale-aware dates and numbers.
+The interface is currently in Italian. The [next milestone](ROADMAP.md) covers English and Italian throughout the app, including offline access, a language selector and localized dates and numbers.
 
 ### Offline access
 
