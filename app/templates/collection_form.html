@@ -4,9 +4,5 @@
 {% block content %}{% set c=collection %}
 <a href="/collections">← Collezioni</a>
 <h1>{{'Modifica collezione' if c else 'Nuova collezione'}}</h1>
-<form class="card" data-api="/collections{{'/'+c.id if c else ''}}" data-method="{{'PATCH' if c else 'POST'}}" data-next="{{'/collections' if c else '/achievements?collection_id={id}'}}">
-<label>Nome<input name="name" required maxlength="100" value="{{c.name if c}}" placeholder="Es. Oltre il sentiero"></label>
-<label>Campagna facoltativa<input name="season" maxlength="64" value="{{c.season or '' if c}}" placeholder="Es. 2027"></label>
-<label>Descrizione<textarea name="description" maxlength="2000">{{c.description if c}}</textarea></label>
-{{icon_picker(c.icon if c else 'compass')}}<button>Salva collezione</button></form>
+{% include "_collection_fields.html" %}
 {% if c and not c.is_default %}{{archive(c,'collections','/collections')}}{% endif %}{% endblock %}

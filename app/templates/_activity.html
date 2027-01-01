@@ -1,0 +1,13 @@
+{% macro activity(a,today,correction=false) %}
+<form data-api="/achievements/{{a.id}}/{{'corrections' if correction else 'progress' if a.target else 'unlock'}}" data-record data-next="/achievements/{{a.id}}">
+{% if correction %}<label>{{'Progresso corretto' if a.target else 'Stato corretto'}}
+{% if a.target %}<input type="number" name="value" min="0" required value="{{a.progress}}">
+{% else %}<select name="value" data-number><option value="0">Bloccato</option>{% if a.rarity!='platinum' %}<option value="1">Sbloccato</option>{% endif %}</select>{% endif %}</label>
+{% elif a.target %}<label>Quanto aggiungi?<input name="delta" type="number" required min="1" value="1"></label>{% endif %}
+<label>Data del traguardo<input name="occurred_on" type="date" max="{{today}}" value="{{today}}" required></label>
+<label>{{'Motivo della correzione' if correction else 'Nota'}}<textarea name="note" maxlength="2000" {% if correction %}required{% endif %}></textarea></label>
+<label>Link di prova facoltativo<input type="url" name="evidence_url" placeholder="https://…"></label>
+{% if correction or not a.target %}<label class="check"><input type="checkbox" name="confirmed" required>{{'Confermo la correzione' if correction else 'Ho raggiunto questo traguardo'}}</label>{% endif %}
+<button>{{'Registra correzione' if correction else 'Aggiungi progresso' if a.target else 'Sblocca trofeo'}}</button>
+</form>
+{% endmacro %}

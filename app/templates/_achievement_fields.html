@@ -1,0 +1,13 @@
+<form class="card" data-api="/achievements{{'/'+a.id if a else ''}}" data-method="{{'PATCH' if a else 'POST'}}" data-next="/achievements/{id}" id="editor">
+{% if not a %}<label>Collezione<select name="collection_id" required>{% for c in groups if not c.archived_at %}<option value="{{c.id}}" {% if q.collection_id==c.id or (not q.collection_id and c.is_default) %}selected{% endif %}>{{c.name}}</option>{% endfor %}</select></label>{% endif %}
+<label>Titolo<input name="title" required maxlength="100" value="{{a.title if a}}"></label>
+<label>Descrizione<textarea name="description" maxlength="2000">{{a.description if a}}</textarea></label>
+<label>Rarità<select name="rarity">{% for key,name in rarity.items() if not a or ((key=='platinum')==(a.rarity=='platinum')) %}<option value="{{key}}" {% if a and a.rarity==key %}selected{% endif %}>{{name}}</option>{% endfor %}</select></label>
+<p id="platinum-rule" hidden>Si sblocca quando completi tutti i trofei obbligatori della collezione.</p>
+<label>Criterio di sblocco<input name="criterion" maxlength="500" required value="{{a.criterion if a}}" placeholder="Quale traguardo vuoi raggiungere?"></label>
+{% if not a %}<label>Tipo<select name="type"><option value="manual">Manuale</option><option value="count">Conteggio</option></select></label>{% endif %}
+{% if not a or a.target %}<label>Obiettivo<input type="number" min="1" max="1000000000" required name="target" value="{{a.target if a}}"></label>{% endif %}
+<label class="check"><input name="hidden" type="checkbox" {% if a and a.hidden %}checked{% if not a.unlocked_at %} disabled{% endif %}{% endif %}>Segreto fino allo sblocco</label>
+<label class="check"><input name="required_for_platinum" type="checkbox" {% if not a or a.required_for_platinum %}checked{% endif %}>Necessario per il platino</label>
+{{icon_picker(a.icon if a else 'star')}}
+<button>Salva trofeo</button></form>

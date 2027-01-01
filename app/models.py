@@ -127,3 +127,14 @@ class Event(Owned, Base):
     occurred_on: Mapped[date]
     idempotency_key: Mapped[str | None]
     fingerprint: Mapped[str | None]
+
+
+class SyncReceipt(Owned, Base):
+    """Deduplicate a device command without retaining its private payload."""
+
+    __tablename__ = "sync_receipts"
+    __table_args__ = (UniqueConstraint("owner_id", "command_id"),)
+    command_id: Mapped[str]
+    fingerprint: Mapped[str]
+    resource_id: Mapped[str]
+    revision: Mapped[str]

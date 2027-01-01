@@ -2,6 +2,12 @@
 {% block width %}narrow{% endblock %}
 {% block content %}
 <div class="between heading"><h1>Profilo</h1><form data-api="/logout" data-next="/login"><button class="sub">Esci</button></form></div>
+<section class="card" id="device">
+<h2>Accesso offline</h2>
+<p>Usalo solo su un dispositivo personale. Chi può aprire questo browser può vedere la copia locale e le modifiche in attesa. Uscendo rimuovi la copia da questo dispositivo.</p>
+<small id="device-status" role="status">Verifica disponibilità…</small>
+<button type="button" class="sub" id="device-toggle" disabled>Attiva offline</button>
+</section>
 <details class="card" open><summary>{{me.login}}</summary>
 <form data-api="/me" data-method="PATCH">
 <label>Nome visualizzato<input name="display_name" required maxlength="100" value="{{me.display_name}}"></label>
@@ -19,7 +25,7 @@
 </details>
 <details class="card"><summary>Sessioni e revoca</summary>
 {% for c in credentials %}<div class="row"><div class="grow">{{c.name}} · {{c.scope}} {{'· Attuale' if current==c.digest}}<small>Scade il {{local(c.expires_at)}}</small></div>
-<form data-api="/credentials/{{c.id}}" data-method="DELETE"><button class="sub">Revoca</button></form></div>{% endfor %}</details>
+<form data-api="/credentials/{{c.id}}" {% if current==c.digest %}data-current{% endif %} data-method="DELETE"><button class="sub">Revoca</button></form></div>{% endfor %}</details>
 <details class="card"><summary>Cambia password</summary><form data-api="/password" data-next="/login">
 <label>Password attuale<input type="password" name="password" autocomplete="current-password" required></label>
 <label>Nuova password<input type="password" name="new_password" minlength="12" maxlength="256" autocomplete="new-password" required></label>

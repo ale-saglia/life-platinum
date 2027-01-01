@@ -9,20 +9,27 @@
 <link rel="apple-touch-icon" href="/static/icon-192.png">
 <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
+<script defer src="/static/sync.js"></script>
 <script defer src="/static/app.js"></script>
+{% if shell %}<script defer src="/static/local-view.js"></script>{% endif %}
+<script defer src="/static/offline.js"></script>
 </head>
-<body>
+<body data-account="{{me.id if me else ''}}" data-revision="{{revision or ''}}" {% if shell %}data-shell{% endif %}>
 {% from 'ui.html' import glyph %}
 <a class="skip" href="#main">Vai al contenuto</a>
 <header><div class="wrap bar">
 <a class="brand" href="/"><img src="/static/mark.svg" width="36" height="36" alt="">Life Platinum</a>
-{% if me %}
+{% if me or shell %}
 <nav aria-label="Principale">{% for url,label in nav.items() %}
 <a href="{{url}}" {% if active==url %}aria-current="page"{% endif %}>{{glyph(['grid','layers','cup','clock','user'][loop.index0])}}{{label}}</a>
 {% endfor %}</nav>
-<a class="avatar" href="/settings" aria-label="Profilo">{{me.display_name[0]|upper}}</a>
+<a class="avatar" href="/settings" aria-label="Profilo">{{me.display_name[0]|upper if me else 'LP'}}</a>
 {% endif %}
 </div></header>
+<aside id="connection" class="wrap" aria-live="polite" hidden>
+<span id="sync-status"></span><a id="open-device" href="/offline">Sul dispositivo</a>
+<button class="sub" id="sync-now" type="button">Sincronizza</button>
+</aside>
 <main id="main" class="wrap {% block width %}{% endblock %}">
 {% block content %}{% endblock %}
 <noscript>Attiva JavaScript per salvare le modifiche.</noscript>

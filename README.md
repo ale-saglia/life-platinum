@@ -83,6 +83,7 @@ Run `make check`, then `make demo` or `make preview` in the container terminal. 
 | `make demo` | Start the isolated demo with sample data |
 | `make test` | Run pytest on temporary SQLite |
 | `make test ARGS="-k mcp"` | Run only the MCP tests |
+| `make test-offline` | Run the [Chromium offline test](docs/offline.md#browser-test) with a disposable local server |
 | `make test-postgres` | Run pytest against a dedicated PostgreSQL database |
 | `make lint` | Check lint rules and formatting with Ruff |
 | `make format` | Apply Ruff formatting |
@@ -108,9 +109,17 @@ The container runs as UID 10001. Keep the database on persistent local storage. 
 
 ### Mobile and language support
 
-To use the app from a phone, configure a reachable hostname, HTTPS and a [reverse proxy](docs/operazioni.md). In Safari on iPhone, choose **Share → Add to Home Screen**. On Android, use the browser’s install command. Saving changes requires JavaScript. Offline mode shows a neutral page and does not cache private data or sync edits.
+To use the app from a phone, configure a reachable hostname, HTTPS and a [reverse proxy](docs/operazioni.md). In Safari on iPhone, choose **Share → Add to Home Screen**. On Android, use the browser’s install command. Saving changes requires JavaScript.
 
 The interface is currently in Italian. Internationalization (i18n) is planned for a future release, including English UI text, a language selector and locale-aware dates and numbers.
+
+### Offline access
+
+On a trusted device, open the installed app while connected and choose **Profilo → Accesso offline → Attiva offline**. Wait for the first sync. Reopen the app in airplane mode to try it. You can create collections and trophies, log progress, confirm unlocks and correct mistakes. If the server is slow to start, the app opens your local board and retries in the background while you use it.
+
+Pending changes live in this browser until the server confirms them. Reopen the app when connected to finish syncing. Resolve conflicting edits under **Da sincronizzare**. Signing out removes the local copy, including unsent changes. Read the [offline guide](docs/offline.md) for privacy, recovery and testing.
+
+The container checks `GET /health` without querying the database. Use `GET /ready` to check database access after deployment. No keep-alive service is needed.
 
 ### API and MCP
 
@@ -118,8 +127,9 @@ The interface is currently in Italian. Internationalization (i18n) is planned fo
 
 ## Documentation
 
-The detailed guides are currently in Italian.
+The offline guide is in English. The remaining guides are in Italian.
 
+- [Offline access](docs/offline.md) covers local storage, synchronization and conflict handling.
 - [Operations](docs/operazioni.md) covers upgrades, backups, PostgreSQL, VPS hosting and TLS.
 - [REST API and data portability](docs/api.md) includes authentication, curl examples, filters, corrections and imports.
 - [MCP and OAuth](docs/mcp.md) covers Codex setup, tool permissions and the ChatGPT verification plan.

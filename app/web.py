@@ -11,6 +11,7 @@ from app import schemas as s
 from app.db import transaction
 from app.domain import Board, trophy
 from app.models import Achievement, Collection, Credential, Installation
+from app.offline import revision
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory="app/templates")
@@ -43,6 +44,16 @@ templates.env.globals.update(
 @router.get("/sw.js")
 def worker():
     return FileResponse("app/static/sw.js", media_type="text/javascript")
+
+
+@router.get("/offline")
+def offline_page(request: Request):
+    # This shell is precached. Never render account information here.
+    return templates.TemplateResponse(
+        request,
+        "offline.html",
+        {"shell": True, "q": {}, "a": None, "collection": None, "groups": []},
+    )
 
 
 @router.get("/login")
@@ -116,7 +127,8 @@ def page(request: Request):
             view = "collections"
         elif path.startswith("/collections/"):
             if id:
-                ctx.update(collection=b.collection(b.owned(Collection, id)))
+                group = b.owned(Collection, id)
+                ctx.update(collection=b.collection(group), revision=revision(group))
             view = "collection_form"
         elif path == "/history":
             ctx.update(page=b.history(s.HistoryFilter(**q)))
@@ -145,7 +157,9 @@ def page(request: Request):
                 view = "achievement_form"
                 if id:
                     edit = path.endswith("/edit")
-                    a = trophy(b.owned(Achievement, id), edit)
+                    item = b.owned(Achievement, id)
+                    ctx["revision"] = revision(item)
+                    a = trophy(item, edit)
                     ctx.update(
                         a=a, collection=b.collection(b.owned(Collection, a["collection_id"]))
                     )

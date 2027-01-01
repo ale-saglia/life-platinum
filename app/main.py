@@ -7,10 +7,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.datastructures import Headers, MutableHeaders
 
-from app import api, auth, mcp, web
+from app import api, auth, mcp, offline, web
 from app import config as cfg
 from app.db import transaction
 
@@ -37,6 +37,7 @@ class Guard:
             if message["type"] == "http.response.start":
                 h = MutableHeaders(scope=message)
                 h["Cache-Control"] = "no-store"
+                h["X-Life-Platinum"] = "1"
                 h["X-Content-Type-Options"] = "nosniff"
                 h["Referrer-Policy"] = "no-referrer"
                 h["Content-Security-Policy"] = (
@@ -102,9 +103,20 @@ async def invalid(request: Request, exc):
 
 
 @app.get("/health", include_in_schema=False)
-def health():
-    with transaction() as db:
-        db.execute(text("SELECT 1 FROM installation LIMIT 1"))
+async def health():
+    """Liveness only. Frequent infrastructure probes must not wake PostgreSQL."""
+    return {"ok": True}
+
+
+@app.get("/ready", include_in_schema=False)
+def ready():
+    """On-demand database connectivity and schema check."""
+    try:
+        with transaction() as db:
+            db.execute(text("SELECT 1 FROM installation LIMIT 1"))
+            db.execute(text("SELECT 1 FROM sync_receipts LIMIT 1"))
+    except SQLAlchemyError:
+        return JSONResponse({"ok": False}, status_code=503)
     return {"ok": True}
 
 
@@ -121,6 +133,7 @@ if cfg.ISSUER and cfg.MCP_ENABLED:
 
 app.include_router(auth.router)
 app.include_router(api.router)
+app.include_router(offline.router)
 app.include_router(web.router)
 app.mount("/static", StaticFiles(directory="app/static"))
 app.mount("/", mcp.gateway)

@@ -2,19 +2,7 @@
 {% from 'ui.html' import glyph,journal %}
 {% block width %}narrow{% endblock %}
 {% block content %}
-{% macro activity(correction=false) %}
-<form data-api="/achievements/{{a.id}}/{{'corrections' if correction else 'progress' if a.target else 'unlock'}}" data-record data-next="/achievements/{{a.id}}">
-{% if correction %}<label>{{'Progresso corretto' if a.target else 'Stato corretto'}}
-{% if a.target %}<input type="number" name="value" min="0" required value="{{a.progress}}">
-{% else %}<select name="value" data-number><option value="0">Bloccato</option>{% if a.rarity!='platinum' %}<option value="1">Sbloccato</option>{% endif %}</select>{% endif %}</label>
-{% elif a.target %}<label>Quanto aggiungi?<input name="delta" type="number" required min="1" value="1"></label>{% endif %}
-<label>Data del traguardo<input name="occurred_on" type="date" max="{{today}}" value="{{today}}" required></label>
-<label>{{'Motivo della correzione' if correction else 'Nota'}}<textarea name="note" maxlength="2000" {% if correction %}required{% endif %}></textarea></label>
-<label>Link di prova facoltativo<input type="url" name="evidence_url" placeholder="https://…"></label>
-{% if correction or not a.target %}<label class="check"><input type="checkbox" name="confirmed" required>{{'Confermo la correzione' if correction else 'Ho raggiunto questo traguardo'}}</label>{% endif %}
-<button>{{'Registra correzione' if correction else 'Aggiungi progresso' if a.target else 'Sblocca trofeo'}}</button>
-</form>
-{% endmacro %}
+{% from '_activity.html' import activity %}
 <a href="/achievements?collection_id={{collection.id}}">← {{collection.name}}</a>
 <section class="card feature">
 <div class="between"><span class="symbol {{a.rarity}}">{{glyph(a.icon)}}</span><span class="{{a.rarity}}">{{rarity[a.rarity]}} · {{states[a.status]}}</span></div>
@@ -25,8 +13,8 @@
 </section>
 {% if collection.archived_at or a.archived_at %}<p>In archivio</p>
 {% else %}
-{% if not a.unlocked_at and a.rarity!='platinum' %}<details class="card" open><summary>{{'Avanzamento' if a.target else 'Conferma sblocco'}}</summary>{{activity()}}</details>{% endif %}
-<details class="card"><summary>Correggi un errore</summary>{{activity(true)}}</details>
+{% if not a.unlocked_at and a.rarity!='platinum' %}<details class="card" open><summary>{{'Avanzamento' if a.target else 'Conferma sblocco'}}</summary>{{activity(a,today)}}</details>{% endif %}
+<details class="card"><summary>Correggi un errore</summary>{{activity(a,today,true)}}</details>
 {% endif %}
 <h2>Attività recenti</h2>{{journal(recent,local,true)}}<p><a href="/history?achievement_id={{a.id}}">Storico completo →</a></p>
 {% endblock %}

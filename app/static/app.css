@@ -128,3 +128,16 @@ button,.button{font-size:14px;padding:10px 12px}
 @media(max-width:370px){.rarities a{padding:10px}.medal{width:36px}.heading{flex-wrap:wrap}.hero{padding:18px}nav a{font-size:10px}}
 .meter b{white-space:nowrap;flex:none}.meter progress{min-width:0}@media(min-width:981px){.hero{background-size:cover}}
 #portability h3{margin-top:24px}#portability p{margin:8px 0 12px}
+#connection{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:16px;background:#172b32;color:#bbf6e8;border:1px solid #295054;padding:10px 14px;border-radius:14px;font-size:14px}
+#sync-status{flex:1 1 190px}
+#sync-now{padding:8px 12px;font-size:14px}
+#device>*+*,#pending>*+*{margin-top:12px}
+#pending{margin-bottom:20px;border-color:#967344}
+#pending h2{color:#ffda91}
+.conflict{display:grid;gap:10px;overflow-wrap:anywhere}
+#local-view>*+*{margin-top:18px}
+#local-view.narrow{margin-inline:auto}
+#local-view .heading{margin-bottom:0}
+#local-view .group>a:first-of-type{font-size:19px;color:var(--text)}
+#local-view .group>a:last-child{font-size:14px}
+#local-view .group .symbol{margin-bottom:2px}

@@ -3,7 +3,7 @@ PREVIEW_PORT ?= 8001
 export PREVIEW_PORT
 RUN := uv run --locked
 
-.PHONY: help setup preview dev demo test test-postgres lint format check up down logs status
+.PHONY: help setup preview dev demo test test-offline test-postgres lint format check up down logs status
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  make %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -21,6 +21,9 @@ dev: preview ## Alias for preview
 
 test: ## Run the suite on temporary SQLite (e.g. make test ARGS="-k mcp")
 	@unset TEST_DATABASE_URL; $(RUN) pytest -q $(ARGS)
+
+test-offline: ## Exercise the offline PWA in Chromium on disposable SQLite
+	$(RUN) --with playwright python -m scripts.check_offline
 
 test-postgres: ## Run on an empty, disposable PostgreSQL database via TEST_DATABASE_URL
 	@case "$$TEST_DATABASE_URL" in \

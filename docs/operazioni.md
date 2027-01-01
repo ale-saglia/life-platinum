@@ -2,7 +2,12 @@
 
 ## Avvio e aggiornamento
 
-Il servizio `app` esegue `alembic upgrade head` prima di Uvicorn. `GET /health` controlla la disponibilità dello schema e restituisce `{"ok":true}`. L'healthcheck non sostituisce un controllo delle funzionalità.
+Il servizio `app` esegue `alembic upgrade head` prima di Uvicorn.
+
+- `GET /health` controlla solo il processo HTTP e restituisce `{"ok":true}`. È il controllo periodico usato da Docker e non accede al database.
+- `GET /ready` verifica la connessione e la lettura delle tabelle di installazione e sincronizzazione. Usa l'indirizzo configurato in `PUBLIC_URL`. In caso di errore del database restituisce 503. Una richiesta può riattivare un database sospeso. Esegui questo controllo dopo l'aggiornamento o quando serve una diagnosi.
+
+Per un server che si sospende durante l'inattività, lascia che l'app si riattivi al primo utilizzo. Evita richieste periodiche per tenerla attiva. La [copia offline](offline.md) permette di lavorare durante l'attesa. Il proxy deve conservare l'intestazione di risposta `X-Life-Platinum` e rispettare `Cache-Control: no-store`. I client REST e MCP richiedono comunque il server disponibile.
 
 ```sh
 docker compose ps

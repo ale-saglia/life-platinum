@@ -136,6 +136,10 @@ def current(
         user = authenticate(
             db, session_cookie if session else (token.credentials if token else ""), session, write
         )
+        expected = request.headers.get("x-life-account")
+        require(
+            expected is None or expected == user.id, "Account cambiato. Ricarica la pagina.", 403
+        )
         yield Board(db, user, "web" if session else "api")
 
 

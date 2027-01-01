@@ -18,6 +18,14 @@ La PWA usa `POST /setup` una sola volta, poi `POST /login` con `login` e `passwo
 | `GET /achievements/{id}/manage` | Vista esplicita con spoiler |
 | `GET /export`, `POST /import` | Portabilità privata |
 
+## Sincronizzazione della PWA
+
+Entrambe le operazioni richiedono la sessione browser. La PWA invia `X-Life-Account` per intercettare cambi di account fra schede. L'identità proviene sempre dalla sessione.
+
+- `GET /offline` restituisce ID account, scadenza, fuso, collezioni e trofei con revisione, statistiche e ultimi 100 eventi. I segreti bloccati restano mascherati.
+- `POST /offline` applica una sola operazione. Invia `account`, `key`, `kind` e `data` secondo lo schema OpenAPI. Per risorse esistenti invia anche `id` e `base` con la revisione letta. Per progressi, sblocchi e correzioni usa la stessa chiave in `data.idempotency_key`.
+- Una ripetizione identica restituisce ID e revisione della prima applicazione con `replayed: true`. Una chiave riutilizzata con contenuto diverso restituisce 409. Una revisione superata restituisce 412 e richiede una decisione dell'utente.
+
 ## Bacheca
 
 ```sh
