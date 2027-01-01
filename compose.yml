@@ -1,5 +1,6 @@
 services:
   app:
+    image: ${LIFE_PLATINUM_IMAGE:-}
     build: .
     restart: unless-stopped
     ports:

@@ -1,7 +1,10 @@
-name: Test
+name: Test and publish
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -28,3 +31,59 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
       - run: docker compose config --quiet
+      - run: docker compose config --images | grep -Fx "$LIFE_PLATINUM_IMAGE"
+        env:
+          LIFE_PLATINUM_IMAGE: ghcr.io/ale-saglia/life-platinum:latest
+
+  publish:
+    needs: test
+    if: github.event_name == 'push' && !github.event.deleted && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/metadata-action@v6
+        id: meta
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=sha,format=long
+      - name: Build and load the native image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: life-platinum:smoke
+      - name: Check startup and database migrations
+        env:
+          LIFE_PLATINUM_IMAGE: life-platinum:smoke
+        run: |
+          docker compose up -d --wait --wait-timeout 90 --no-build --pull never app
+          curl --fail --retry 3 http://localhost:8000/ready
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish Linux images to GitHub Container Registry
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}

@@ -15,7 +15,12 @@ docker compose logs --tail=50 app
 docker compose exec app alembic current
 ```
 
-Prima di aggiornare esegui e controlla un backup. Poi usa `git pull --ff-only` e `docker compose up -d --build --wait`. Per tornare indietro usa la versione del codice corrispondente al backup e ripristina lo snapshot. `docker compose down` conserva i volumi. L'opzione `-v` li distrugge.
+Prima di aggiornare esegui e controlla un backup. Mantieni la stessa directory e lo stesso nome di progetto Compose per riutilizzare i volumi.
+
+- **Immagine precompilata** — Segui la [guida di installazione](../README.md#use-the-prebuilt-image). Con `LIFE_PLATINUM_IMAGE=ghcr.io/ale-saglia/life-platinum:latest` nel file `.env`, esegui `docker compose up -d --no-build --pull always --wait app`. Puoi anche fissare un tag `sha-<SHA completo>` o un digest pubblicato. Controlla se la nuova versione richiede aggiornamenti a `compose.yml`.
+- **Sorgenti** — Lascia `LIFE_PLATINUM_IMAGE` vuota e usa `git pull --ff-only` e `docker compose up -d --build --wait`.
+
+Per tornare indietro usa la versione dell'immagine o del codice corrispondente al backup e ripristina lo snapshot. `docker compose down` conserva i volumi. L'opzione `-v` li distrugge.
 
 ## SQLite
 
@@ -55,6 +60,8 @@ DATABASE_URL=postgresql://life:<segreto>@db:5432/life
 docker compose --profile postgres up -d --wait db
 docker compose --profile postgres up -d --build --wait app
 ```
+
+Con l'immagine precompilata sostituisci `--build` con `--no-build --pull always` nel secondo comando.
 
 Il profilo usa PostgreSQL 17 senza porte pubblicate. Cambiare URL non trasferisce dati. L'export/import JSON consente di spostare la bacheca di ciascun account, ricreando separatamente utenti e credenziali. È possibile indicare un PostgreSQL esterno e omettere il profilo. Configura TLS e controlli di rete sul database esterno.
 

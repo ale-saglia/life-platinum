@@ -19,7 +19,27 @@ For a themed collection, try *Mountain trails*. Add a bronze trophy for your fir
 
 ## Quick start with Docker Compose
 
-Use Git, Docker with Compose, and OpenSSL. Run these commands in a **fresh checkout** on macOS or Linux.
+### Use the prebuilt image
+
+The [GitHub Container Registry package](https://github.com/users/ale-saglia/packages/container/package/life-platinum) supports Linux on AMD64 and ARM64. For a new installation on macOS or Linux, start in an empty directory with Docker Compose, curl and OpenSSL.
+
+```sh
+mkdir life-platinum
+cd life-platinum
+umask 077
+curl -fsSLo compose.yml https://raw.githubusercontent.com/ale-saglia/life-platinum/main/compose.yml
+printf 'LIFE_PLATINUM_IMAGE=ghcr.io/ale-saglia/life-platinum:latest\n' > .env
+printf 'SETUP_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
+docker compose up -d --no-build --pull always --wait
+```
+
+The `latest` tag follows successful builds of `main`. To pin a build, replace `latest` with `sha-<full commit SHA>` from a published image. A Git tag such as `v1.2.3` also produces the image tag `1.2.3`. Pulling an image directly works with `docker pull ghcr.io/ale-saglia/life-platinum:latest`.
+
+Before upgrading, [back up your data](docs/operazioni.md). Run `docker compose up -d --no-build --pull always --wait` in the same directory to keep the existing volume. Use `--no-build` for installations that only have the Compose file.
+
+### Build from source
+
+Alternatively, use Git, Docker Compose and OpenSSL in a **fresh checkout** on macOS or Linux. Leave `LIFE_PLATINUM_IMAGE` unset for local builds.
 
 ```sh
 git clone https://github.com/ale-saglia/life-platinum.git
@@ -31,9 +51,11 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
+### Finish setup
+
 1. Open [localhost:8000](http://localhost:8000) on the same machine. The address must match `PUBLIC_URL` exactly.
 2. Copy the generated `SETUP_KEY` value from your private `.env` file into the setup form. Create the first administrator account with a password of at least 12 characters.
-3. Remove the key from `.env` and run `docker compose up -d` again. Your data stays in the volume. Public registration remains closed.
+3. Remove the key from `.env` and run `docker compose up -d --no-build --wait` again. Your data stays in the volume. Public registration remains closed.
 4. Choose **Nuovo trofeo** to add your first achievement or **Collezioni** to create another collection. The screenshot above uses test data.
 
 In **Profilo**, administrators can create accounts. Each user can change their password, manage sessions and tokens, export data or delete their account. Changing a password revokes all local sessions and personal tokens. Deleting the only administrator disables account creation and does not reopen setup.
@@ -100,6 +122,7 @@ For PostgreSQL tests, export `TEST_DATABASE_URL` pointing to an **empty, disposa
 
 | Variable | Default and behavior |
 | --- | --- |
+| `LIFE_PLATINUM_IMAGE` | Optional Compose image reference. Leave empty to build from source |
 | `PUBLIC_URL` | `http://localhost:8000`. Exact origin without a path. HTTPS is required outside loopback |
 | `PORT` | `8000` on 127.0.0.1. Update the local origin as well if you change the host port |
 | `SETUP_KEY` | Empty. Generate a random secret before the first sign-in |
