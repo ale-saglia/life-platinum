@@ -4,6 +4,10 @@ This file records user-facing changes to Life Platinum. It follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
+**Internationalization & Offline Reliability** brings English and Italian to the web app and simplifies offline use.
+
 ### Added
 
 - Choose English or Italian during setup or in your profile. Existing accounts keep Italian. Dates, numbers, notifications and conflict messages follow the selected language online and offline.
@@ -24,6 +28,14 @@ This file records user-facing changes to Life Platinum. It follows [Keep a Chang
 ### Security
 
 - Sign-in attempts are limited to 60 per minute per IP across all usernames, in addition to 15 per IP and username.
+
+### Installation and upgrades
+
+Follow the [Docker Compose guide](https://github.com/ale-saglia/life-platinum/blob/v0.3.0/README.md#quick-start-with-docker-compose) or use the [standalone Compose file](https://github.com/ale-saglia/life-platinum/releases/download/v0.3.0/compose.yml) with `ghcr.io/ale-saglia/life-platinum:0.3.0`. Sync each device and [back up the database](docs/operazioni.md) before upgrading. Keep the existing Compose project, volumes and configuration. No new database migration is required. REST and JSON transfers remain at version 1.
+
+### Known limitations
+
+Mobile layouts and offline sync have been tested in Chromium. Physical iOS and Android testing and end-to-end verification with remote ChatGPT are still pending.
 
 ## [0.2.0] - 2027-01-01
 
@@ -48,5 +60,6 @@ If you already run a development build, sync pending changes and [back up the da
 
 The interface is in Italian. Reopen the PWA while connected to finish syncing if the browser suspends it. Testing on physical iOS and Android devices and end-to-end verification with remote ChatGPT are still pending.
 
-[Unreleased]: https://github.com/ale-saglia/life-platinum/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ale-saglia/life-platinum/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ale-saglia/life-platinum/releases/tag/v0.3.0
 [0.2.0]: https://github.com/ale-saglia/life-platinum/releases/tag/v0.2.0

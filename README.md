@@ -6,8 +6,6 @@ Life Platinum is a private, self-hosted trophy board for real-life achievements.
 
 ![Life Platinum dashboard with sample achievements and collection progress](docs/dashboard.png)
 
-> The pinned v0.2.0 image uses Italian. For English and Italian before the next release, [build from source](#build-from-source) or use the latest successful build of main.
-
 ## How it works
 
 Start with **New trophy** to save an achievement directly to **Uncategorized**. Every account has its own default collection. Opening the form from a specific collection selects that collection instead.
@@ -29,15 +27,17 @@ The [GitHub Container Registry package](https://github.com/users/ale-saglia/pack
 mkdir life-platinum
 cd life-platinum
 umask 077
-curl -fsSLo compose.yml https://raw.githubusercontent.com/ale-saglia/life-platinum/v0.2.0/compose.yml
-printf 'LIFE_PLATINUM_IMAGE=ghcr.io/ale-saglia/life-platinum:0.2.0\n' > .env
+curl -fsSLo compose.yml https://raw.githubusercontent.com/ale-saglia/life-platinum/v0.3.0/compose.yml
+printf 'LIFE_PLATINUM_IMAGE=ghcr.io/ale-saglia/life-platinum:0.3.0\n' > .env
 printf 'SETUP_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
 docker compose up -d --no-build --pull always --wait
 ```
 
-These commands pin both Compose and the image to [v0.2.0](https://github.com/ale-saglia/life-platinum/releases/tag/v0.2.0). To pull just the image, run `docker pull ghcr.io/ale-saglia/life-platinum:0.2.0`. The `latest` tag follows successful builds of `main`. Published commits are also available as `sha-<full commit SHA>`.
+These commands pin both Compose and the image to [v0.3.0](https://github.com/ale-saglia/life-platinum/releases/tag/v0.3.0). To pull just the image, run `docker pull ghcr.io/ale-saglia/life-platinum:0.3.0`. The `latest` tag follows successful builds of `main`. Published commits are also available as `sha-<full commit SHA>`.
 
 Before upgrading, [back up your data](docs/operazioni.md). Check the [release notes](CHANGELOG.md) for Compose changes and update the image tag in `.env`. Run `docker compose up -d --no-build --pull always --wait` in the same directory to keep the existing volume.
+
+**Upgrading from v0.2.0?** No database schema change is required. After upgrading, open the app online on each device and wait for pending changes to sync. You can still browse, record progress and confirm unlocks offline. Creating, editing, archiving and correcting now require a connection. See the [offline upgrade guide](docs/offline.md#pending-changes-and-conflicts).
 
 ### Build from source
 
@@ -138,7 +138,7 @@ The container runs as UID 10001. Keep the database on persistent local storage. 
 
 To use the app from a phone, configure a reachable hostname, HTTPS and a [reverse proxy](docs/operazioni.md). In Safari on iPhone, choose **Share → Add to Home Screen**. On Android, use the browser’s install command. Saving changes requires JavaScript.
 
-The current development version supports English and Italian. Setup and sign-in use the browser language with an English fallback. Existing accounts keep Italian. Change **Profile → Language → Save preferences** while connected. The selection applies to dates, numbers, messages and the offline board. Your content stays in its original language. [Translation guide](docs/progetto.md#translations).
+Life Platinum supports English and Italian. Setup and sign-in use the browser language with an English fallback. Existing accounts keep Italian. Change **Profile → Language → Save preferences** while connected. The selection applies to dates, numbers, messages and the offline board. Your content stays in its original language. [Translation guide](docs/progetto.md#translations).
 
 ### Offline access
 
